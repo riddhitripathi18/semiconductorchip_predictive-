@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Generated datasets & simulation logs (keep folder placeholder)
+data/*
+!data/.gitkeep
+
+# Verilator / cocotb build artifacts & waveforms
+sim_build/
+obj_dir/
+results.xml
+*.vcd
+*.fst
+*.dat
+coverage*.info
+
+# Notebooks & OS / IDE
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local secrets / env
+.env
