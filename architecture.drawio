@@ -1,0 +1,234 @@
+<mxfile host="app.diagrams.net" modified="2026-12-09T12:12:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="verif-predict-arch" name="System Architecture">
+    <mxGraphModel dx="1600" dy="980" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1620" pageHeight="940" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Title Banner -->
+        <mxCell id="title" value="&lt;b&gt;AI-Powered Predictive Verification Platform — End-to-End Local Architecture&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:12px&quot;&gt;100% Local &amp;bull; Open-Source RTL (PicoRV32) &amp;bull; Verilator + cocotb &amp;bull; Leakage-Safe Commit Splits &amp;bull; LightGBM Ranking + Signature/Coverage Clustering&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e293b;strokeColor=#0f172a;fontColor=#f8fafc;fontSize=15;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="15" width="1520" height="50" as="geometry"/>
+        </mxCell>
+
+        <!-- ==================== COLUMN 1: HARDWARE & SIMULATION ==================== -->
+        <mxCell id="grp_sim" value="&lt;b&gt;1. Hardware, Tests &amp;amp; Simulation (WSL2 / Linux)&lt;/b&gt;" style="swimlane;startSize=32;rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1e3a8a;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="320" height="820" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_rtl" value="&lt;b&gt;PicoRV32 RTL (rtl/)&lt;/b&gt;&lt;br&gt;Pinned open-source RISC-V core&lt;br&gt;&lt;i&gt;Regions: ALU, Decoder, LSU/Mem, RegFile, CSR/IRQ&lt;/i&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_sim">
+          <mxGeometry x="25" y="50" width="270" height="105" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_mut" value="&lt;b&gt;Mutation &amp;amp; History Injector (mutation/)&lt;/b&gt;&lt;br&gt;&amp;bull; Single-bug &amp;amp; multi-bug RTL mutants&lt;br&gt;&amp;bull; Ops, conditions, reset, off-by-one&lt;br&gt;&amp;bull; Optional: mined git bug-fix commits" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_sim">
+          <mxGeometry x="25" y="185" width="270" height="130" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_tests" value="&lt;b&gt;Test Suite (tests/)&lt;/b&gt;&lt;br&gt;~54 tests (RISC-V ISA + custom cocotb)&lt;br&gt;Multi-seed runs for stability checks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_sim">
+          <mxGeometry x="25" y="345" width="270" height="115" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_verilator" value="&lt;b&gt;Verilator + cocotb Simulator&lt;/b&gt;&lt;br&gt;Compiles RTL snapshot &amp;amp; runs tests&lt;br&gt;Emits pass/fail, runtime &amp;amp; raw logs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_sim">
+          <mxGeometry x="25" y="495" width="270" height="130" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_cov" value="&lt;b&gt;Line &amp;amp; Region Coverage&lt;/b&gt;&lt;br&gt;Verilator --coverage per test&lt;br&gt;Maps executed lines &amp;rarr; RTL regions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_sim">
+          <mxGeometry x="25" y="660" width="270" height="115" as="geometry"/>
+        </mxCell>
+
+        <!-- ==================== COLUMN 2: RUNNER & DATASET ==================== -->
+        <mxCell id="grp_data" value="&lt;b&gt;2. Regression Runner &amp;amp; Leakage-Safe Data&lt;/b&gt;" style="swimlane;startSize=32;rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontColor=#14532d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="420" y="80" width="330" height="820" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_runner" value="&lt;b&gt;Regression Runner (runner/)&lt;/b&gt;&lt;br&gt;&amp;bull; Executes all tests per commit/mutant&lt;br&gt;&amp;bull; Parses logs &amp;amp; failure signatures&lt;br&gt;&amp;bull; Separates design vs TB vs env errors" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#15803d;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_data">
+          <mxGeometry x="30" y="50" width="270" height="140" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_store" value="&lt;b&gt;Results &amp;amp; Logs Store (data/)&lt;/b&gt;&lt;br&gt;&amp;bull; Parquet/JSON run tables (gitignored)&lt;br&gt;&amp;bull; Raw simulation log files&lt;br&gt;&amp;bull; Pinned seed, commit &amp;amp; tool metadata" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_data">
+          <mxGeometry x="30" y="230" width="270" height="130" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_leak" value="&lt;b&gt;Leakage-Safe Dataset Builder (ml/)&lt;/b&gt;&lt;br&gt;&amp;bull; Rows: (change_id, test_id)&lt;br&gt;&amp;bull; Chronological / mutant-grouped split&lt;br&gt;  (never random row split)&lt;br&gt;&amp;bull; Past-only historical stats (no future peek)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_data">
+          <mxGeometry x="30" y="405" width="270" height="165" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_feat" value="&lt;b&gt;Feature Matrix&lt;/b&gt;&lt;br&gt;&amp;bull; Changed RTL region &amp;amp; diff size&lt;br&gt;&amp;bull; Prior test coverage of changed region&lt;br&gt;&amp;bull; Rolling historical failure rate&lt;br&gt;&amp;bull; Historical test runtime" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#15803d;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_data">
+          <mxGeometry x="30" y="615" width="270" height="160" as="geometry"/>
+        </mxCell>
+
+        <!-- ==================== COLUMN 3: ML & ANALYSIS ==================== -->
+        <mxCell id="grp_ml" value="&lt;b&gt;3. Ranking, Clustering &amp;amp; Explainability (ml/)&lt;/b&gt;" style="swimlane;startSize=32;rounded=1;whiteSpace=wrap;html=1;fillColor=#faf5ff;strokeColor=#9333ea;fontColor=#581c87;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="810" y="80" width="380" height="820" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_base" value="&lt;b&gt;Simple Baselines&lt;/b&gt;&lt;br&gt;(a) Recently-failed-first&lt;br&gt;(b) Changed-region coverage heuristic" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7e22ce;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_ml">
+          <mxGeometry x="30" y="50" width="320" height="110" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_ranker" value="&lt;b&gt;LightGBM Ranker (lambdarank)&lt;/b&gt;&lt;br&gt;Grouped by change_id (mutant/commit)&lt;br&gt;Predicts failure priority order per commit" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#7e22ce;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_ml">
+          <mxGeometry x="30" y="190" width="320" height="135" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_eval" value="&lt;b&gt;Ranking Evaluation&lt;/b&gt;&lt;br&gt;&amp;bull; Time-to-First-Failure (TTFF) &amp;amp; Recall@10-20%&lt;br&gt;&amp;bull; Focused vs. broad failure breakdown&lt;br&gt;&amp;bull; Bootstrap confidence intervals vs. baselines" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7e22ce;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_ml">
+          <mxGeometry x="30" y="355" width="320" height="115" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_cluster" value="&lt;b&gt;Failure-Log Clustering&lt;/b&gt;&lt;br&gt;&amp;bull; Failure signature + test coverage features&lt;br&gt;&amp;bull; Compared vs. signature-only &amp;amp; text baselines&lt;br&gt;&amp;bull; Evaluated on multi-bug commits (ARI)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#7e22ce;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_ml">
+          <mxGeometry x="30" y="500" width="320" height="135" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_explain" value="&lt;b&gt;Explainability &amp;amp; Bug Localization&lt;/b&gt;&lt;br&gt;&amp;bull; Per-test feature attributions (pred_contrib)&lt;br&gt;&amp;bull; Plain-English ranking reasons&lt;br&gt;&amp;bull; Bonus: top suspicious RTL regions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#7e22ce;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_ml">
+          <mxGeometry x="30" y="665" width="320" height="115" as="geometry"/>
+        </mxCell>
+
+        <!-- ==================== COLUMN 4: UI & REPRODUCIBILITY ==================== -->
+        <mxCell id="grp_out" value="&lt;b&gt;4. Dashboard, Reproducibility &amp;amp; User&lt;/b&gt;" style="swimlane;startSize=32;rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#ea580c;fontColor=#7c2d12;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1250" y="80" width="310" height="820" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_repro" value="&lt;b&gt;One-Command Pipeline&lt;/b&gt;&lt;br&gt;Makefile / CLI entrypoint&lt;br&gt;Reproduces dataset, models &amp;amp; metrics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c2410c;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_out">
+          <mxGeometry x="25" y="50" width="260" height="130" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_dash" value="&lt;b&gt;Streamlit Dashboard (app/)&lt;/b&gt;&lt;br&gt;&amp;bull; Ranked test list + plain-English reasons&lt;br&gt;&amp;bull; Failure-log root-cause clusters&lt;br&gt;&amp;bull; Suspected RTL region localization&lt;br&gt;&amp;bull; Model vs. baseline TTFF &amp;amp; CIs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffedd5;strokeColor=#c2410c;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_out">
+          <mxGeometry x="25" y="230" width="260" height="220" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_readme" value="&lt;b&gt;Honest Portfolio Write-Up&lt;/b&gt;&lt;br&gt;README.md + notebooks/&lt;br&gt;Leads with results, CIs &amp;amp; limitations" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c2410c;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_out">
+          <mxGeometry x="25" y="500" width="260" height="130" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="node_user" value="&lt;b&gt;Verification Engineer&lt;/b&gt;&lt;br&gt;Runs prioritized tests first &amp;amp; triages&lt;br&gt;clustered failures faster" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fed7aa;strokeColor=#9a3412;fontColor=#0f172a;fontSize=12;" vertex="1" parent="grp_out">
+          <mxGeometry x="25" y="675" width="260" height="100" as="geometry"/>
+        </mxCell>
+
+        <!-- ==================== EDGES ==================== -->
+        <!-- Inside Column 1 -->
+        <mxCell id="e_rtl_mut" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_sim" source="node_rtl" target="node_mut">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_mut_sim" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_sim" source="node_mut" target="node_verilator">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="15" y="250"/>
+              <mxPoint x="15" y="560"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_tests_sim" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_sim" source="node_tests" target="node_verilator">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_sim_cov" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_sim" source="node_verilator" target="node_cov">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Column 1 -> Column 2 -->
+        <mxCell id="e_sim_runner" value="logs, pass/fail, runtime" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1d4ed8;strokeWidth=1.8;endArrow=block;endFill=1;fontSize=11;fontColor=#1e3a8a;" edge="1" parent="1" source="node_verilator" target="node_runner">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_cov_store" value="region coverage" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#15803d;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#14532d;" edge="1" parent="1" source="node_cov" target="node_store">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_mut_leak" value="diff &amp; ground-truth bug ID" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#d97706;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#92400e;" edge="1" parent="1" source="node_mut" target="node_leak">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="390" y="275"/>
+              <mxPoint x="390" y="567"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Inside Column 2 -->
+        <mxCell id="e_runner_store" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_data" source="node_runner" target="node_store">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_store_leak" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_data" source="node_store" target="node_leak">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_leak_feat" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_data" source="node_leak" target="node_feat">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Column 2 -> Column 3 -->
+        <mxCell id="e_feat_base" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#7e22ce;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="node_feat" target="node_base">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="780" y="775"/>
+              <mxPoint x="780" y="185"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_feat_ranker" value="tabular features" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#7e22ce;strokeWidth=1.8;endArrow=block;endFill=1;fontSize=11;fontColor=#581c87;" edge="1" parent="1" source="node_feat" target="node_ranker">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="780" y="775"/>
+              <mxPoint x="780" y="337"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_store_cluster" value="failing logs + coverage" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#7e22ce;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#581c87;" edge="1" parent="1" source="node_store" target="node_cluster">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="770" y="375"/>
+              <mxPoint x="770" y="647"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Inside Column 3 -->
+        <mxCell id="e_base_eval" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_ml" source="node_base" target="node_eval">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="365" y="105"/>
+              <mxPoint x="365" y="412"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_ranker_eval" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_ml" source="node_ranker" target="node_eval">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_ranker_explain" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_ml" source="node_ranker" target="node_explain">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="15" y="257"/>
+              <mxPoint x="15" y="722"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Column 3 -> Column 4 -->
+        <mxCell id="e_eval_dash" value="metrics &amp; CIs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#c2410c;strokeWidth=1.8;endArrow=block;endFill=1;fontSize=11;fontColor=#7c2d12;" edge="1" parent="1" source="node_eval" target="node_dash">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_cluster_dash" value="root-cause clusters" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#c2410c;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#7c2d12;" edge="1" parent="1" source="node_cluster" target="node_dash">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_explain_dash" value="reasons &amp; regions" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#c2410c;strokeWidth=1.5;endArrow=block;endFill=1;fontSize=11;fontColor=#7c2d12;" edge="1" parent="1" source="node_explain" target="node_dash">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1220" y="802"/>
+              <mxPoint x="1220" y="420"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Inside Column 4 -->
+        <mxCell id="e_repro_dash" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_out" source="node_repro" target="node_dash">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_dash_readme" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="grp_out" source="node_dash" target="node_readme">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e_dash_user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9a3412;strokeWidth=1.8;endArrow=block;endFill=1;" edge="1" parent="grp_out" source="node_dash" target="node_user">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="15" y="340"/>
+              <mxPoint x="15" y="725"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

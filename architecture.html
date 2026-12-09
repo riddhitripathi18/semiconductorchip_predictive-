@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Predictive Verification Platform — Architecture</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --fg: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --c1: #2563eb;
+      --c2: #16a34a;
+      --c3: #9333ea;
+      --c4: #ea580c;
+      --err: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --border: #334155;
+        --fg: #f8fafc;
+        --muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-fg: #ffffff;
+        --c1: #60a5fa;
+        --c2: #4ade80;
+        --c3: #c084fc;
+        --c4: #fb923c;
+        --err: #f87171;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.45;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title { font-size: 18px; font-weight: 700; margin: 0; }
+    .subtitle { font-size: 13px; color: var(--muted); margin: 2px 0 0; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .stage-btn {
+      padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--card); color: var(--fg); font-size: 12px; cursor: pointer;
+    }
+    .stage-btn.active {
+      background: var(--primary); color: var(--primary-fg); border-color: var(--primary);
+    }
+    .diagram-wrap {
+      overflow-x: auto; background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px;
+    }
+    svg { display: block; width: 100%; min-width: 820px; height: auto; user-select: none; }
+    .node-box { cursor: pointer; transition: opacity 0.15s ease; }
+    .node-box:hover rect.card { stroke-width: 2.3; }
+    .node-dim { opacity: 0.3; }
+    .inspector {
+      margin-top: 14px; padding: 14px 16px; border-radius: 10px;
+      background: var(--card); border: 1px solid var(--border);
+    }
+    .insp-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .insp-body { font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1 class="title">AI-Powered Predictive Verification Platform — Architecture</h1>
+        <p class="subtitle">100% Local &bull; PicoRV32 + Verilator + cocotb &bull; Click any block to inspect</p>
+      </div>
+      <div class="btn-group">
+        <button data-stage="all" class="stage-btn active">All Stages</button>
+        <button data-stage="sim" class="stage-btn">1. Simulation</button>
+        <button data-stage="data" class="stage-btn">2. Runner &amp; Data</button>
+        <button data-stage="ml" class="stage-btn">3. ML &amp; Analysis</button>
+        <button data-stage="out" class="stage-btn">4. Dashboard &amp; User</button>
+      </div>
+    </div>
+
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 820 272" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
+          </marker>
+        </defs>
+
+        <!-- Stage Lanes -->
+        <g>
+          <rect x="6" y="4" width="178" height="264" rx="8" fill="var(--bg)" fill-opacity="0.6" stroke="var(--c1)" stroke-width="1.2" stroke-dasharray="4 3" />
+          <text x="95" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--c1)">1. Sim (WSL2)</text>
+
+          <rect x="210" y="4" width="182" height="264" rx="8" fill="var(--bg)" fill-opacity="0.6" stroke="var(--c2)" stroke-width="1.2" stroke-dasharray="4 3" />
+          <text x="301" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--c2)">2. Runner &amp; Data</text>
+
+          <rect x="418" y="4" width="194" height="264" rx="8" fill="var(--bg)" fill-opacity="0.6" stroke="var(--c3)" stroke-width="1.2" stroke-dasharray="4 3" />
+          <text x="515" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--c3)">3. ML &amp; Analysis</text>
+
+          <rect x="638" y="4" width="176" height="264" rx="8" fill="var(--bg)" fill-opacity="0.6" stroke="var(--c4)" stroke-width="1.2" stroke-dasharray="4 3" />
+          <text x="726" y="21" text-anchor="middle" font-size="12" font-weight="600" fill="var(--c4)">4. UI &amp; Output</text>
+        </g>
+
+        <!-- Arrows -->
+        <g fill="none" stroke="var(--muted)" stroke-width="1.3">
+          <path d="M 95 72 L 95 82" marker-end="url(#arrow)" />
+          <path d="M 95 178 L 95 188" marker-end="url(#arrow)" />
+          <path d="M 174 206 C 194 206, 194 52, 218 52" marker-end="url(#arrow)" />
+          <path d="M 174 248 C 198 248, 198 112, 218 112" marker-end="url(#arrow)" />
+          <path d="M 174 104 C 202 104, 202 172, 218 172" marker-end="url(#arrow)" />
+          <path d="M 301 72 L 301 82" marker-end="url(#arrow)" />
+          <path d="M 301 124 L 301 138" marker-end="url(#arrow)" />
+          <path d="M 301 188 L 301 200" marker-end="url(#arrow)" />
+          <path d="M 382 228 C 402 228, 402 52, 426 52" marker-end="url(#arrow)" />
+          <path d="M 382 228 C 405 228, 405 104, 426 104" marker-end="url(#arrow)" />
+          <path d="M 382 104 C 406 104, 406 198, 426 198" marker-end="url(#arrow)" />
+          <path d="M 515 124 L 515 134" marker-end="url(#arrow)" />
+          <path d="M 602 152 C 620 152, 620 112, 646 112" marker-end="url(#arrow)" />
+          <path d="M 602 198 C 624 198, 624 118, 646 118" marker-end="url(#arrow)" />
+          <path d="M 602 240 C 626 240, 626 124, 646 124" marker-end="url(#arrow)" />
+          <path d="M 726 72 L 726 84" marker-end="url(#arrow)" />
+          <path d="M 726 134 L 726 148" marker-end="url(#arrow)" />
+          <path d="M 726 190 L 726 204" marker-end="url(#arrow)" />
+        </g>
+
+        <!-- Column 1 -->
+        <g class="node-box" data-id="rtl" data-stage="sim">
+          <rect class="card" x="16" y="32" width="158" height="40" rx="6" fill="var(--card)" stroke="var(--c1)" stroke-width="1.3" />
+          <text x="95" y="49" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">PicoRV32 RTL (rtl/)</text>
+          <text x="95" y="64" text-anchor="middle" font-size="12" fill="var(--muted)">RISC-V core regions</text>
+        </g>
+        <g class="node-box" data-id="mut" data-stage="sim">
+          <rect class="card" x="16" y="84" width="158" height="42" rx="6" fill="var(--card)" stroke="var(--c1)" stroke-width="1.3" />
+          <text x="95" y="101" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Mutants (mutation/)</text>
+          <text x="95" y="117" text-anchor="middle" font-size="12" fill="var(--muted)">1-bug &amp; multi-bug edits</text>
+        </g>
+        <g class="node-box" data-id="tests" data-stage="sim">
+          <rect class="card" x="16" y="136" width="158" height="42" rx="6" fill="var(--card)" stroke="var(--c1)" stroke-width="1.3" />
+          <text x="95" y="153" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">54 Tests (tests/)</text>
+          <text x="95" y="169" text-anchor="middle" font-size="12" fill="var(--muted)">RISC-V ISA + cocotb</text>
+        </g>
+        <g class="node-box" data-id="sim" data-stage="sim">
+          <rect class="card" x="16" y="190" width="158" height="68" rx="6" fill="var(--card)" stroke="var(--c1)" stroke-width="1.3" />
+          <text x="95" y="210" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Verilator + cocotb</text>
+          <text x="95" y="227" text-anchor="middle" font-size="12" fill="var(--muted)">Pass/fail, runtime, logs</text>
+          <text x="95" y="244" text-anchor="middle" font-size="12" fill="var(--c1)">+ --coverage regions</text>
+        </g>
+
+        <!-- Column 2 -->
+        <g class="node-box" data-id="runner" data-stage="data">
+          <rect class="card" x="220" y="32" width="162" height="40" rx="6" fill="var(--card)" stroke="var(--c2)" stroke-width="1.3" />
+          <text x="301" y="49" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Runner (runner/)</text>
+          <text x="301" y="64" text-anchor="middle" font-size="12" fill="var(--muted)">Logs &amp; cause tags</text>
+        </g>
+        <g class="node-box" data-id="store" data-stage="data">
+          <rect class="card" x="220" y="84" width="162" height="40" rx="6" fill="var(--card)" stroke="var(--c2)" stroke-width="1.3" />
+          <text x="301" y="101" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Store (data/)</text>
+          <text x="301" y="116" text-anchor="middle" font-size="12" fill="var(--muted)">Parquet, JSON, raw logs</text>
+        </g>
+        <g class="node-box" data-id="leak" data-stage="data">
+          <rect class="card" x="220" y="140" width="162" height="48" rx="6" fill="var(--card)" stroke="var(--err)" stroke-width="1.4" />
+          <text x="301" y="159" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Leakage Guard</text>
+          <text x="301" y="176" text-anchor="middle" font-size="12" fill="var(--muted)">Split by commit, past-only</text>
+        </g>
+        <g class="node-box" data-id="feat" data-stage="data">
+          <rect class="card" x="220" y="202" width="162" height="54" rx="6" fill="var(--card)" stroke="var(--c2)" stroke-width="1.3" />
+          <text x="301" y="221" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Feature Matrix</text>
+          <text x="301" y="237" text-anchor="middle" font-size="12" fill="var(--muted)">Region cov, fail rate,</text>
+          <text x="301" y="250" text-anchor="middle" font-size="12" fill="var(--muted)">runtime, diff size</text>
+        </g>
+
+        <!-- Column 3 -->
+        <g class="node-box" data-id="base" data-stage="ml">
+          <rect class="card" x="428" y="32" width="174" height="40" rx="6" fill="var(--card)" stroke="var(--c3)" stroke-width="1.3" />
+          <text x="515" y="49" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">2 Baselines</text>
+          <text x="515" y="64" text-anchor="middle" font-size="12" fill="var(--muted)">Recent fail &amp; region cov</text>
+        </g>
+        <g class="node-box" data-id="ranker" data-stage="ml">
+          <rect class="card" x="428" y="84" width="174" height="40" rx="6" fill="var(--card)" stroke="var(--c3)" stroke-width="1.3" />
+          <text x="515" y="101" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">LightGBM Ranker</text>
+          <text x="515" y="116" text-anchor="middle" font-size="12" fill="var(--muted)">lambdarank per commit</text>
+        </g>
+        <g class="node-box" data-id="eval" data-stage="ml">
+          <rect class="card" x="428" y="136" width="174" height="40" rx="6" fill="var(--card)" stroke="var(--c3)" stroke-width="1.3" />
+          <text x="515" y="153" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Ranking Eval</text>
+          <text x="515" y="168" text-anchor="middle" font-size="12" fill="var(--muted)">TTFF, Recall, Bootstrap CIs</text>
+        </g>
+        <g class="node-box" data-id="cluster" data-stage="ml">
+          <rect class="card" x="428" y="182" width="174" height="40" rx="6" fill="var(--card)" stroke="var(--c3)" stroke-width="1.3" />
+          <text x="515" y="199" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Failure Clustering</text>
+          <text x="515" y="214" text-anchor="middle" font-size="12" fill="var(--muted)">Sig + Cov (multi-bug ARI)</text>
+        </g>
+        <g class="node-box" data-id="explain" data-stage="ml">
+          <rect class="card" x="428" y="226" width="174" height="36" rx="6" fill="var(--card)" stroke="var(--c3)" stroke-width="1.3" />
+          <text x="515" y="248" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Reasons + Region Loc</text>
+        </g>
+
+        <!-- Column 4 -->
+        <g class="node-box" data-id="repro" data-stage="out">
+          <rect class="card" x="648" y="32" width="156" height="40" rx="6" fill="var(--card)" stroke="var(--c4)" stroke-width="1.3" />
+          <text x="726" y="49" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">1-Cmd Pipeline</text>
+          <text x="726" y="64" text-anchor="middle" font-size="12" fill="var(--muted)">Seed &amp; commit pinned</text>
+        </g>
+        <g class="node-box" data-id="dash" data-stage="out">
+          <rect class="card" x="648" y="86" width="156" height="48" rx="6" fill="var(--card)" stroke="var(--c4)" stroke-width="1.5" />
+          <text x="726" y="105" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Streamlit UI (app/)</text>
+          <text x="726" y="122" text-anchor="middle" font-size="12" fill="var(--muted)">Ranks, clusters, reasons</text>
+        </g>
+        <g class="node-box" data-id="readme" data-stage="out">
+          <rect class="card" x="648" y="150" width="156" height="40" rx="6" fill="var(--card)" stroke="var(--c4)" stroke-width="1.3" />
+          <text x="726" y="167" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">README Report</text>
+          <text x="726" y="182" text-anchor="middle" font-size="12" fill="var(--muted)">Honest results &amp; limits</text>
+        </g>
+        <g class="node-box" data-id="user" data-stage="out">
+          <rect class="card" x="648" y="206" width="156" height="48" rx="6" fill="var(--card)" stroke="var(--c4)" stroke-width="1.3" />
+          <text x="726" y="225" text-anchor="middle" font-size="12" font-weight="600" fill="var(--fg)">Verif. Engineer</text>
+          <text x="726" y="242" text-anchor="middle" font-size="12" fill="var(--muted)">Faster bug triage</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="inspector">
+      <div class="insp-title" id="insp-title">Click any architecture block above to see its inputs, outputs, and role</div>
+      <div class="insp-body" id="insp-body">All 4 stages run 100% locally in WSL2/Linux using PicoRV32 + Verilator + Python—no external cloud or LLM APIs touch RTL.</div>
+    </div>
+  </div>
+
+  <script>
+    const INFO = {
+      rtl: ["PicoRV32 RTL (rtl/)", "Pinned open-source RISC-V CPU core split into functional regions (ALU, Decoder, Mem/LSU, RegFile, CSR/IRQ) for coverage mapping and localization."],
+      mut: ["Mutation & History Injector (mutation/)", "Injects realistic single-bug and multi-bug RTL edits (operator flips, condition inversions, off-by-one, dropped resets). Optional: mined git bug-fix commits."],
+      tests: ["54-Test Suite (tests/)", "Standard RISC-V ISA tests + custom Python cocotb tests run across multiple seeds so the ranker has diverse coverage profiles to separate."],
+      sim: ["Verilator + cocotb Simulator", "Compiles each RTL snapshot locally, runs tests tick-by-tick, and outputs pass/fail, runtime, raw log text, and --coverage line/region data."],
+      runner: ["Regression Runner (runner/)", "Runs all tests per commit/mutant, extracts failure signatures, and separates design bugs from testbench or environment errors."],
+      store: ["Results & Logs Store (data/)", "Saves structured Parquet/JSON regression tables plus raw simulation logs (gitignored), tagged with seed, RTL commit, and tool versions."],
+      leak: ["Leakage-Safe Dataset Builder (ml/)", "Builds (change_id, test_id) rows with strict chronological/commit-level splits and past-only historical features—never peeking at future runs."],
+      feat: ["Feature Matrix", "Combines changed RTL regions and diff size with prior test coverage of those regions, rolling historical failure rate, and test runtime."],
+      base: ["Simple Baselines (ml/)", "(a) Recently-failed-first and (b) Changed-region coverage heuristic. Model must beat both honestly to claim value."],
+      ranker: ["LightGBM Ranker (ml/)", "LGBMRanker (lambdarank) grouped by change_id to sort regression tests so failing tests run first."],
+      eval: ["Ranking Evaluation", "Measures Time-to-First-Failure (TTFF) and Recall@10-20%, broken down by focused vs. broad failures, with bootstrap confidence intervals."],
+      cluster: ["Failure-Log Clustering (ml/)", "Clusters failing runs using failure signature + failing test coverage profile, evaluated on multi-bug commits with Adjusted Rand Index (ARI)."],
+      explain: ["Plain-Language Explainer & Bug Localization", "Converts per-test feature contributions (pred_contrib) into plain-English reasons and ranks top suspicious RTL regions."],
+      repro: ["One-Command Reproducibility Pipeline", "Single Makefile / CLI command regenerates the dataset, models, metrics, and dashboard artifacts from pinned seeds."],
+      dash: ["Streamlit Dashboard (app/)", "Interactive local UI showing prioritized test order, plain-English ranking reasons, failure clusters, suspected RTL regions, and baseline comparisons."],
+      readme: ["Honest Portfolio Write-Up (README.md)", "Leads with measured results and confidence intervals, documents baselines, leakage checks, and honest limitations (e.g., where heuristics tie ML)."],
+      user: ["Verification Engineer", "Runs high-risk tests first to catch bugs faster and debugs one representative failure per root-cause cluster."]
+    };
+
+    const nodes = document.querySelectorAll(".node-box");
+    const stageBtns = document.querySelectorAll(".stage-btn");
+    const titleEl = document.getElementById("insp-title");
+    const bodyEl = document.getElementById("insp-body");
+
+    nodes.forEach((n) => {
+      n.addEventListener("click", () => {
+        const [t, b] = INFO[n.dataset.id] || ["Node", ""];
+        titleEl.textContent = t;
+        bodyEl.textContent = b;
+        nodes.forEach((x) => x.classList.toggle("node-dim", x !== n));
+      });
+    });
+
+    stageBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const stage = btn.dataset.stage;
+        stageBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        nodes.forEach((n) => n.classList.toggle("node-dim", stage !== "all" && n.dataset.stage !== stage));
+        if (stage === "all") {
+          titleEl.textContent = "All 4 Pipeline Stages";
+          bodyEl.textContent = "Click any individual block to inspect its inputs, outputs, and leakage/evaluation guardrails.";
+        }
+      });
+    });
+  </script>
+</body>
+</html>
