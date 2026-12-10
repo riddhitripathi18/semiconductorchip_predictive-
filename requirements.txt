@@ -1,3 +1,11 @@
-# Simulation & testbench dependencies (MSYS2 UCRT64 Python 3.14 / .venv)
+# Simulation & testbench dependencies (MSYS2 UCRT64 / Linux Python)
 cocotb==2.1.0
 pytest==9.2.0
+
+# ML, dataset, clustering & dashboard dependencies (Python 3.12+)
+lightgbm==4.7.0
+numpy==2.5.2
+pandas==3.0.5
+pyarrow==25.0.1
+scikit-learn==1.9.0
+streamlit==1.63.0
