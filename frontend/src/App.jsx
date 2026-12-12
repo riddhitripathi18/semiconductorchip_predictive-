@@ -1,13 +1,98 @@
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, Cpu, GitBranch, Layers, ListOrdered, Search } from "lucide-react";
+import {
+  Activity,
+  BarChart3,
+  CheckCircle2,
+  Cpu,
+  GitBranch,
+  Info,
+  Layers,
+  ListOrdered,
+  Moon,
+  Search,
+  Sparkles,
+  Sun,
+  Target,
+} from "lucide-react";
 
-const METHOD_COLORS = {
-  default_order: "#94a3b8",
-  random_expected: "#64748b",
-  recent_fail_first: "#d97706",
-  changed_region_cov: "#16a34a",
-  lgbm_ranker: "#2563eb",
+const METHOD_META = {
+  default_order: { label: "default_order", color: "#94a3b8" },
+  random_expected: { label: "random_expected", color: "#64748b" },
+  recent_fail_first: { label: "recent_fail_first", color: "#f59e0b" },
+  changed_region_cov: { label: "changed_region_cov", color: "#10b981" },
+  lgbm_ranker: { label: "lgbm_ranker", color: "#3b82f6" },
 };
+
+function parseCi(ciStr) {
+  const m = String(ciStr || "").match(/\[([\d.]+),\s*([\d.]+)\]/);
+  return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+}
+
+function ConfidenceChart({ rows }) {
+  const maxVal = Math.max(
+    ...rows.map((r) => {
+      const [, hi] = parseCi(r.runs_ci95);
+      return Math.max(r.runs_mean, hi);
+    }),
+    5
+  );
+  const w = 680;
+  const rowH = 38;
+  const leftPad = 155;
+  const rightPad = 70;
+  const plotW = w - leftPad - rightPad;
+  const h = rows.length * rowH + 34;
+
+  const toX = (val) => leftPad + (val / maxVal) * plotW;
+
+  return (
+    <div className="chart-box">
+      <div className="muted" style={{ marginBottom: 8 }}>
+        Mean Runs to First Failure with <strong>95% Bootstrap Confidence Intervals</strong> (lower is faster)
+      </div>
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: "100%", minWidth: 520, height: "auto", display: "block" }}>
+        {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+          const val = maxVal * frac;
+          const x = toX(val);
+          return (
+            <g key={frac}>
+              <line x1={x} y1={8} x2={x} y2={h - 24} stroke="var(--border)" strokeDasharray="3 3" />
+              <text x={x} y={h - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">
+                {val.toFixed(0)}
+              </text>
+            </g>
+          );
+        })}
+
+        {rows.map((r, i) => {
+          const [lo, hi] = parseCi(r.runs_ci95);
+          const y = 20 + i * rowH;
+          const color = METHOD_META[r.method]?.color || "#3b82f6";
+          const xMean = toX(r.runs_mean);
+          const xLo = toX(lo);
+          const xHi = toX(hi);
+          return (
+            <g key={r.method}>
+              <text x={leftPad - 10} y={y + 4} textAnchor="end" fontSize="12" fontWeight="600" fill="var(--fg)" fontFamily="monospace">
+                {r.method}
+              </text>
+              <line x1={leftPad} y1={y} x2={w - rightPad} y2={y} stroke="var(--track)" strokeWidth="2" />
+              {/* 95% CI whisker */}
+              <line x1={xLo} y1={y} x2={xHi} y2={y} stroke={color} strokeWidth="4" strokeLinecap="round" opacity="0.45" />
+              <line x1={xLo} y1={y - 6} x2={xLo} y2={y + 6} stroke={color} strokeWidth="2" />
+              <line x1={xHi} y1={y - 6} x2={xHi} y2={y + 6} stroke={color} strokeWidth="2" />
+              {/* Mean dot */}
+              <circle cx={xMean} cy={y} r="6.5" fill={color} stroke="var(--surface)" strokeWidth="2" />
+              <text x={w - rightPad + 10} y={y + 4} fontSize="12" fontWeight="700" fill="var(--fg)" fontFamily="monospace">
+                {r.runs_mean.toFixed(2)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
 
 function OverviewTab({ data }) {
   const [slice, setSlice] = useState("all");
@@ -18,54 +103,72 @@ function OverviewTab({ data }) {
     [data.ranking_comparison, slice]
   );
 
-  const maxRuns = useMemo(
-    () => Math.max(...rankingRows.map((r) => r.runs_mean), 1),
-    [rankingRows]
-  );
-
   const clustRows = clustSet === "all" ? data.clustering_all : data.clustering_unambiguous;
 
   return (
     <div>
-      <div className="card">
-        <h2>
-          <BarChart3 size={18} />
-          1. Test Prioritization Benchmark (Held-Out Test Split)
-        </h2>
-        <div className="controls">
-          <span className="muted">Failure spread slice:</span>
-          {[
-            ["all", "All (n=16)"],
-            ["focused", "Focused 1-15 fails (n=11)"],
-            ["broad", "Broad >15 fails (n=5)"],
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              className={`seg-btn ${slice === key ? "active" : ""}`}
-              onClick={() => setSlice(key)}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="hero-kpis">
+        <div className="hero-kpi" style={{ "--accent": "var(--green)" }}>
+          <div className="hero-kpi-top">
+            <span>Best Focused Catch</span>
+            <Target size={15} />
+          </div>
+          <div className="hero-kpi-val">3.09 runs</div>
+          <div className="hero-kpi-sub">Coverage heuristic vs. 26.36 default (88% fewer runs)</div>
         </div>
 
-        <div style={{ marginBottom: 14 }}>
-          {rankingRows.map((r) => (
-            <div className="bar-row" key={r.method}>
-              <span className="mono">{r.method}</span>
-              <div className="bar-track">
-                <div
-                  className="bar-fill"
-                  style={{
-                    width: `${Math.max(4, (r.runs_mean / maxRuns) * 100)}%`,
-                    background: METHOD_COLORS[r.method] || "#2563eb",
-                  }}
-                />
-              </div>
-              <span className="mono">{r.runs_mean} runs</span>
-            </div>
-          ))}
+        <div className="hero-kpi" style={{ "--accent": "var(--primary)" }}>
+          <div className="hero-kpi-top">
+            <span>LightGBM Ranker</span>
+            <Sparkles size={15} />
+          </div>
+          <div className="hero-kpi-val">2.81 runs</div>
+          <div className="hero-kpi-sub">All failing commits (3.64 focused; beats recent-fail 8.62)</div>
         </div>
+
+        <div className="hero-kpi" style={{ "--accent": "var(--indigo)" }}>
+          <div className="hero-kpi-top">
+            <span>Multi-Bug Clustering</span>
+            <Layers size={15} />
+          </div>
+          <div className="hero-kpi-val">0.709 ARI</div>
+          <div className="hero-kpi-sub">Unambiguous 2-cause commits (+0.127 over signature baseline)</div>
+        </div>
+
+        <div className="hero-kpi" style={{ "--accent": "var(--amber)" }}>
+          <div className="hero-kpi-top">
+            <span>Bonus RTL Localization</span>
+            <Cpu size={15} />
+          </div>
+          <div className="hero-kpi-val">90.9% Top-3</div>
+          <div className="hero-kpi-sub">Focused bugs across 7 PicoRV32 regions (42.9% chance)</div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h2>
+            <BarChart3 size={18} />
+            Test Prioritization Benchmark (Held-Out Split)
+          </h2>
+          <div className="seg-group">
+            {[
+              ["all", "All (n=16)"],
+              ["focused", "Focused 1-15 fails (n=11)"],
+              ["broad", "Broad >15 fails (n=5)"],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                className={`seg-btn ${slice === key ? "active" : ""}`}
+                onClick={() => setSlice(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <ConfidenceChart rows={rankingRows} />
 
         <div className="table-wrap">
           <table>
@@ -75,55 +178,70 @@ function OverviewTab({ data }) {
                 <th>Runs to 1st Fail</th>
                 <th>95% CI</th>
                 <th>TTFF (s)</th>
-                <th>Recall@10%</th>
-                <th>Recall@20%</th>
+                <th>Recall @ 10%</th>
+                <th>Recall @ 20%</th>
               </tr>
             </thead>
             <tbody>
-              {rankingRows.map((r) => (
-                <tr key={r.method}>
-                  <td className="mono">{r.method}</td>
-                  <td>
-                    <strong>{r.runs_mean}</strong>
-                  </td>
-                  <td className="mono">{r.runs_ci95}</td>
-                  <td className="mono">{r.ttff_s_mean}s</td>
-                  <td>{(r.recall10_mean * 100).toFixed(1)}%</td>
-                  <td>{(r.recall20_mean * 100).toFixed(1)}%</td>
-                </tr>
-              ))}
+              {rankingRows.map((r) => {
+                const isBest = r.method === "changed_region_cov";
+                const isMl = r.method === "lgbm_ranker";
+                return (
+                  <tr key={r.method}>
+                    <td className="mono">
+                      {r.method}{" "}
+                      {isBest && <span className="badge badge-pass">BEST</span>}
+                      {isMl && <span className="badge badge-info">ML</span>}
+                    </td>
+                    <td>
+                      <strong>{r.runs_mean.toFixed(2)}</strong>
+                    </td>
+                    <td className="mono">{r.runs_ci95}</td>
+                    <td className="mono">{r.ttff_s_mean.toFixed(4)}s</td>
+                    <td>{(r.recall10_mean * 100).toFixed(1)}%</td>
+                    <td>{(r.recall20_mean * 100).toFixed(1)}%</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
 
         <div className="callout">
-          <strong>Honest finding:</strong> Both <code>changed_region_cov</code> (2.50 runs all / 3.09 focused) and{" "}
-          <code>lgbm_ranker</code> (2.81 runs all / 3.64 focused) beat <code>recent_fail_first</code> (8.62) and{" "}
-          <code>default_order</code> (18.44), but their 95% confidence intervals overlap—coverage overlap does most of
-          the heavy lifting.
+          <Info size={18} style={{ flexShrink: 0, marginTop: 1 }} />
+          <div>
+            <strong>Honest evaluation:</strong> Both <code>changed_region_cov</code> (2.50 runs all / 3.09 focused)
+            and <code>lgbm_ranker</code> (2.81 runs all / 3.64 focused) dramatically outperform{" "}
+            <code>recent_fail_first</code> (8.62) and <code>default_order</code> (18.44). Because their 95%
+            bootstrap confidence intervals overlap, deterministic line-coverage overlap is doing most of the heavy
+            lifting here.
+          </div>
         </div>
       </div>
 
       <div className="grid-2">
         <div className="card">
-          <h2>
-            <Layers size={18} />
-            2. Multi-Bug Failure Clustering (ARI)
-          </h2>
-          <div className="controls">
-            {[
-              ["all", "All multi-bug (n=25)"],
-              ["unambiguous", "Unambiguous 2-cause (n=11)"],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                className={`seg-btn ${clustSet === key ? "active" : ""}`}
-                onClick={() => setClustSet(key)}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="card-header">
+            <h2>
+              <Layers size={18} />
+              Multi-Bug Failure Clustering
+            </h2>
+            <div className="seg-group">
+              {[
+                ["all", "All (n=25)"],
+                ["unambiguous", "2-Cause (n=11)"],
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`seg-btn ${clustSet === key ? "active" : ""}`}
+                  onClick={() => setClustSet(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
+
           <div className="table-wrap">
             <table>
               <thead>
@@ -151,28 +269,30 @@ function OverviewTab({ data }) {
         </div>
 
         <div className="card">
-          <h2>
-            <Cpu size={18} />
-            3. Bonus: Ochiai RTL Localization
-          </h2>
+          <div className="card-header">
+            <h2>
+              <Cpu size={18} />
+              Bonus: Ochiai RTL Bug Localization
+            </h2>
+          </div>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Slice</th>
                   <th>Commits</th>
-                  <th>Top-1 Accuracy</th>
-                  <th>Top-3 Accuracy</th>
+                  <th>Top-1 Hit</th>
+                  <th>Top-3 Hit</th>
                 </tr>
               </thead>
               <tbody>
                 {data.localization_summary.map((r) => (
                   <tr key={r.slice}>
-                    <td>{r.slice}</td>
-                    <td>{r.commits}</td>
                     <td>
-                      <strong>{(r.top1_accuracy * 100).toFixed(1)}%</strong>
+                      <strong>{r.slice}</strong>
                     </td>
+                    <td>{r.commits}</td>
+                    <td>{(r.top1_accuracy * 100).toFixed(1)}%</td>
                     <td>
                       <strong>{(r.top3_accuracy * 100).toFixed(1)}%</strong>
                     </td>
@@ -181,9 +301,10 @@ function OverviewTab({ data }) {
               </tbody>
             </table>
           </div>
-          <p className="muted" style={{ marginTop: 12 }}>
-            Random chance across 7 active PicoRV32 RTL regions: Top-1 = 14.3%, Top-3 = 42.9%.
-          </p>
+          <div className="callout">
+            <CheckCircle2 size={17} style={{ flexShrink: 0, marginTop: 1 }} />
+            <div>Random baseline across 7 active PicoRV32 regions: Top-1 = 14.3%, Top-3 = 42.9%.</div>
+          </div>
         </div>
       </div>
     </div>
@@ -191,13 +312,19 @@ function OverviewTab({ data }) {
 }
 
 function CommitExplorerTab({ data }) {
+  const [bucketFilter, setBucketFilter] = useState("all");
+  const filteredCommits = useMemo(() => {
+    if (bucketFilter === "all") return data.commits;
+    return data.commits.filter((c) => c.bucket === bucketFilter);
+  }, [data.commits, bucketFilter]);
+
   const [selectedId, setSelectedId] = useState(data.commits[0]?.change_id || "");
   const [filterFail, setFilterFail] = useState("all");
   const [query, setQuery] = useState("");
 
   const commit = useMemo(
-    () => data.commits.find((c) => c.change_id === selectedId) || data.commits[0],
-    [data.commits, selectedId]
+    () => filteredCommits.find((c) => c.change_id === selectedId) || filteredCommits[0],
+    [filteredCommits, selectedId]
   );
 
   const visibleTests = useMemo(() => {
@@ -211,31 +338,54 @@ function CommitExplorerTab({ data }) {
 
   if (!commit) return null;
 
+  const maxScore = Math.max(...commit.tests.map((t) => Math.abs(t.lgbm_score)), 1);
+
   return (
     <div>
       <div className="card">
-        <div className="controls">
-          <label>
-            <strong>Held-Out Commit:</strong>{" "}
+        <div className="card-header">
+          <h2>
+            <Activity size={18} />
+            Commit Diff &amp; First-Failure Speedup
+          </h2>
+          <div className="controls">
+            <div className="seg-group">
+              {[
+                ["all", "All"],
+                ["focused", "Focused"],
+                ["broad", "Broad"],
+              ].map(([k, lbl]) => (
+                <button
+                  key={k}
+                  className={`seg-btn ${bucketFilter === k ? "active" : ""}`}
+                  onClick={() => setBucketFilter(k)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
             <select value={commit.change_id} onChange={(e) => setSelectedId(e.target.value)}>
-              {data.commits.map((c) => (
+              {filteredCommits.map((c) => (
                 <option key={c.change_id} value={c.change_id}>
                   {c.change_id} — {c.region} ({c.bucket}, {c.num_failed} fails)
                 </option>
               ))}
             </select>
-          </label>
-          <span className={`badge ${commit.bucket === "focused" ? "badge-info" : "badge-warn"}`}>
-            {commit.bucket.toUpperCase()} ({commit.num_failed}/49 failed)
-          </span>
-          <span className="muted">
-            Region: <code>{commit.region}</code> | Line {commit.line_no} | <code>{commit.op_type}</code>
-          </span>
+            <span className={`badge ${commit.bucket === "focused" ? "badge-info" : "badge-warn"}`}>
+              {commit.bucket.toUpperCase()} ({commit.num_failed}/49 failed)
+            </span>
+          </div>
         </div>
 
         <div className="diff-box">
-          <div className="diff-del">- {commit.before}</div>
-          <div className="diff-add">+ {commit.after}</div>
+          <div className="diff-head">
+            <span>
+              rtl/picorv32/picorv32.v : Line {commit.line_no} ({commit.region})
+            </span>
+            <span>mutation: {commit.op_type}</span>
+          </div>
+          <div className="diff-line diff-del">- {commit.before}</div>
+          <div className="diff-line diff-add">+ {commit.after}</div>
         </div>
 
         <div className="kpi-grid">
@@ -245,7 +395,9 @@ function CommitExplorerTab({ data }) {
           </div>
           <div className="kpi">
             <div className="kpi-label">Recent-Fail Baseline</div>
-            <div className="kpi-val">Run #{commit.first_fail_ranks.recent_fail_first}</div>
+            <div className="kpi-val" style={{ color: "var(--amber)" }}>
+              Run #{commit.first_fail_ranks.recent_fail_first}
+            </div>
           </div>
           <div className="kpi">
             <div className="kpi-label">Coverage Heuristic</div>
@@ -263,22 +415,35 @@ function CommitExplorerTab({ data }) {
       </div>
 
       <div className="card">
-        <h2>
-          <Cpu size={18} />
-          Suspected RTL Regions (Ochiai Bug Localization)
-        </h2>
+        <div className="card-header">
+          <h2>
+            <Cpu size={18} />
+            Suspected RTL Regions (Ochiai Localization)
+          </h2>
+          <div>
+            {commit.top1_hit ? (
+              <span className="badge badge-pass">TOP-1 HIT</span>
+            ) : commit.top3_hit ? (
+              <span className="badge badge-info">TOP-3 HIT</span>
+            ) : (
+              <span className="badge badge-warn">MISSED TOP-3</span>
+            )}
+          </div>
+        </div>
+
         {commit.localization.map((item) => {
           const isTrue = item.region === commit.region;
           return (
             <div className="bar-row" key={item.region}>
               <span className="mono">
-                {item.region} {isTrue ? "★" : ""}
+                {item.region}{" "}
+                {isTrue && <span className="badge badge-pass">TRUE</span>}
               </span>
               <div className="bar-track">
                 <div
                   className="bar-fill"
                   style={{
-                    width: `${Math.max(2, item.ochiai * 100)}%`,
+                    width: `${Math.max(3, item.ochiai * 100)}%`,
                     background: isTrue ? "var(--green)" : "var(--primary)",
                   }}
                 />
@@ -287,41 +452,42 @@ function CommitExplorerTab({ data }) {
             </div>
           );
         })}
-        <p className="muted" style={{ marginTop: 8 }}>
-          ★ marks the true mutated RTL region (<code>{commit.region}</code>).
-        </p>
       </div>
 
       <div className="card">
-        <h2>
-          <ListOrdered size={18} />
-          Prioritized Test Queue & Plain-English Reasons
-        </h2>
-        <div className="controls">
-          <button
-            className={`seg-btn ${filterFail === "all" ? "active" : ""}`}
-            onClick={() => setFilterFail("all")}
-          >
-            All 49 Tests
-          </button>
-          <button
-            className={`seg-btn ${filterFail === "fail" ? "active" : ""}`}
-            onClick={() => setFilterFail("fail")}
-          >
-            Failing Only ({commit.num_failed})
-          </button>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <Search size={14} />
-            <input
-              type="text"
-              placeholder="Filter test name..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+        <div className="card-header">
+          <h2>
+            <ListOrdered size={18} />
+            Prioritized Test Queue &amp; Plain-English TreeSHAP Reasons
+          </h2>
+          <div className="controls">
+            <div className="seg-group">
+              <button
+                className={`seg-btn ${filterFail === "all" ? "active" : ""}`}
+                onClick={() => setFilterFail("all")}
+              >
+                All 49
+              </button>
+              <button
+                className={`seg-btn ${filterFail === "fail" ? "active" : ""}`}
+                onClick={() => setFilterFail("fail")}
+              >
+                Failing ({commit.num_failed})
+              </button>
+            </div>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Search size={14} color="var(--muted)" />
+              <input
+                type="text"
+                placeholder="Search test name..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="table-wrap">
+        <div className="table-wrap table-scroll">
           <table>
             <thead>
               <tr>
@@ -329,25 +495,56 @@ function CommitExplorerTab({ data }) {
                 <th>Test</th>
                 <th>Status</th>
                 <th>Runtime</th>
-                <th>Score</th>
-                <th>Plain-English Explanation (TreeSHAP)</th>
+                <th>Priority</th>
+                <th>Why It Ranked Here</th>
               </tr>
             </thead>
             <tbody>
-              {visibleTests.map((t) => (
-                <tr key={t.test_id}>
-                  <td>#{t.rank}</td>
-                  <td className="mono">{t.test_id}</td>
-                  <td>
-                    <span className={`badge ${t.failed ? "badge-fail" : "badge-pass"}`}>
-                      {t.failed ? "FAIL" : "PASS"}
-                    </span>
-                  </td>
-                  <td className="mono">{t.runtime_s.toFixed(4)}s</td>
-                  <td className="mono">{t.lgbm_score.toFixed(2)}</td>
-                  <td>{t.explanation}</td>
-                </tr>
-              ))}
+              {visibleTests.map((t) => {
+                const drivers = (t.top_drivers || "")
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const pct = Math.max(6, Math.min(100, ((t.lgbm_score + maxScore) / (2 * maxScore)) * 100));
+                return (
+                  <tr key={t.test_id} className={t.failed ? "row-fail" : ""}>
+                    <td className="mono">
+                      <strong>#{t.rank}</strong>
+                    </td>
+                    <td className="mono">{t.test_id}</td>
+                    <td>
+                      <span className={`badge ${t.failed ? "badge-fail" : "badge-pass"}`}>
+                        {t.failed ? "FAIL" : "PASS"}
+                      </span>
+                    </td>
+                    <td className="mono">{t.runtime_s.toFixed(4)}s</td>
+                    <td style={{ minWidth: 95 }}>
+                      <div className="bar-track" style={{ height: 7, marginBottom: 3 }}>
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${pct}%`,
+                            background: t.failed ? "var(--red)" : "var(--primary)",
+                          }}
+                        />
+                      </div>
+                      <span className="muted mono">{t.lgbm_score.toFixed(2)}</span>
+                    </td>
+                    <td>
+                      <div>{t.explanation}</div>
+                      {drivers.length > 0 && (
+                        <div className="driver-chips">
+                          {drivers.map((d) => (
+                            <span className="chip" key={d}>
+                              {d}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -365,9 +562,22 @@ function ClusteringTab({ data }) {
     [data.multi_bug_commits, selectedId]
   );
 
-  const clusterIds = useMemo(() => {
+  const clusterSummaries = useMemo(() => {
     if (!commit) return [];
-    return [...new Set(commit.failures.map((f) => f.pred_cluster))].sort((a, b) => a - b);
+    const grouped = new Map();
+    for (const f of commit.failures) {
+      if (!grouped.has(f.pred_cluster)) grouped.set(f.pred_cluster, []);
+      grouped.get(f.pred_cluster).push(f);
+    }
+    return [...grouped.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([cid, items]) => {
+        const causeCounts = {};
+        for (const it of items) {
+          causeCounts[it.true_bug_id] = (causeCounts[it.true_bug_id] || 0) + 1;
+        }
+        return { cid, count: items.length, causeCounts };
+      });
   }, [commit]);
 
   const rows = useMemo(() => {
@@ -380,13 +590,12 @@ function ClusteringTab({ data }) {
 
   return (
     <div className="card">
-      <h2>
-        <GitBranch size={18} />
-        Multi-Bug Failure-Log Clustering Explorer
-      </h2>
-      <div className="controls">
-        <label>
-          <strong>Multi-Bug Commit:</strong>{" "}
+      <div className="card-header">
+        <h2>
+          <GitBranch size={18} />
+          Multi-Bug Failure-Log Clustering Explorer
+        </h2>
+        <div className="controls">
           <select
             value={commit.change_id}
             onChange={(e) => {
@@ -400,38 +609,60 @@ function ClusteringTab({ data }) {
               </option>
             ))}
           </select>
-        </label>
-        <span className="badge badge-info">ARI: {commit.commit_ari.toFixed(3)}</span>
-        <span className="muted">
-          Regions: <code>{commit.changed_regions.join(", ")}</code>
-        </span>
+          <span className="badge badge-info">Commit ARI: {commit.commit_ari.toFixed(3)}</span>
+        </div>
       </div>
 
-      <div className="controls">
-        <button
-          className={`seg-btn ${clusterFilter === "all" ? "active" : ""}`}
-          onClick={() => setClusterFilter("all")}
-        >
-          All Clusters ({commit.n_failures})
-        </button>
-        {clusterIds.map((cid) => (
-          <button
-            key={cid}
-            className={`seg-btn ${clusterFilter === String(cid) ? "active" : ""}`}
-            onClick={() => setClusterFilter(String(cid))}
-          >
-            Cluster {cid}
-          </button>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Injected bugs: <code>{commit.bug_ids.join(" + ")}</code> &bull; Touched RTL regions:{" "}
+        <code>{commit.changed_regions.join(", ")}</code>
+      </p>
+
+      <div className="cluster-cards">
+        {clusterSummaries.map((c) => (
+          <div className="cluster-card" key={c.cid}>
+            <div className="cluster-card-head">
+              <strong>Predicted Cluster {c.cid}</strong>
+              <span className="badge badge-info">{c.count} failures</span>
+            </div>
+            <div className="driver-chips">
+              {Object.entries(c.causeCounts).map(([cause, cnt]) => (
+                <span className="chip" key={cause}>
+                  {cause}: {cnt}
+                </span>
+              ))}
+            </div>
+          </div>
         ))}
       </div>
 
-      <div className="table-wrap">
+      <div className="controls" style={{ marginBottom: 14 }}>
+        <div className="seg-group">
+          <button
+            className={`seg-btn ${clusterFilter === "all" ? "active" : ""}`}
+            onClick={() => setClusterFilter("all")}
+          >
+            All ({commit.n_failures})
+          </button>
+          {clusterSummaries.map((c) => (
+            <button
+              key={c.cid}
+              className={`seg-btn ${clusterFilter === String(c.cid) ? "active" : ""}`}
+              onClick={() => setClusterFilter(String(c.cid))}
+            >
+              Cluster {c.cid} ({c.count})
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="table-wrap table-scroll">
         <table>
           <thead>
             <tr>
               <th>Test</th>
-              <th>Predicted Cluster</th>
-              <th>True Bug ID</th>
+              <th>Cluster</th>
+              <th>True Root Cause</th>
               <th>Normalized Signature</th>
               <th>Raw Error Preview</th>
             </tr>
@@ -443,7 +674,9 @@ function ClusteringTab({ data }) {
                 <td>
                   <span className="badge badge-info">Cluster {r.pred_cluster}</span>
                 </td>
-                <td className="mono">{r.true_bug_id}</td>
+                <td className="mono">
+                  <span className="badge badge-warn">{r.true_bug_id}</span>
+                </td>
                 <td className="mono">{r.failure_signature}</td>
                 <td className="muted">{r.raw_error}</td>
               </tr>
@@ -459,6 +692,11 @@ export default function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("overview");
+  const [dark, setDark] = useState(true);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  }, [dark]);
 
   useEffect(() => {
     fetch("/dashboard_data.json")
@@ -482,15 +720,24 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div>
-          <h1>AI-Powered Predictive Verification Platform</h1>
-          <p>PicoRV32 RISC-V Core • Verilator + cocotb • Leakage-Safe Ranking, Explanations & Multi-Bug Clustering</p>
+        <div className="brand-row">
+          <div className="brand-icon">
+            <Cpu size={22} />
+          </div>
+          <div>
+            <h1>AI-Powered Predictive Verification Platform</h1>
+            <p>PicoRV32 RISC-V &bull; Verilator + cocotb &bull; Leakage-Safe Test Ranking &amp; Multi-Bug Triage</p>
+          </div>
         </div>
-        <div className="meta-pills">
+
+        <div className="topbar-right">
           <span className="pill">RTL {mf.rtl_pinned_commit.slice(0, 8)}</span>
-          <span className="pill">Rows {mf.dataset_rows}</span>
+          <span className="pill">{mf.dataset_rows} rows</span>
           <span className="pill">LightGBM {mf.packages.lightgbm}</span>
-          <span className="pill">100% Local</span>
+          <button className="theme-btn" onClick={() => setDark((d) => !d)}>
+            {dark ? <Sun size={14} /> : <Moon size={14} />}
+            {dark ? "Light" : "Dark"}
+          </button>
         </div>
       </header>
 
