@@ -21,9 +21,9 @@ Evaluated on **PicoRV32** (`49` `cocotb` tests × `2` seeds across `90` single-b
 | `random_expected` | `11.85` `[7.12, 16.32]` | `16.73` | `12.5%` | `20.4%` | `1.10` |
 | `recent_fail_first` | `8.62` `[3.94, 14.06]` | `12.09` | `21.4%` | `36.4%` | `1.00` |
 | **`changed_region_cov`** | **`2.50`** `[1.06, 4.88]` | **`3.09`** | **`76.6%`** | **`90.9%`** | `1.20` |
-| **`lgbm_ranker`** | **`2.81`** `[1.06, 4.94]` | **`3.64`** | **`63.0%`** | **`79.5%`** | `1.00` |
+| **`lgbm_ranker`** | **`2.94`** `[1.00, 5.25]` | **`3.82`** | **`65.3%`** | **`81.8%`** | `1.00` |
 
-- **Honest verdict:** Both `changed_region_cov` and `lgbm_ranker` beat `recent_fail_first` (`8.62`), `random_expected` (`11.85`), and `default_order` (`18.44`). However, **`lgbm_ranker` does not beat the `changed_region_cov` heuristic** (`2.81` vs. `2.50` runs, heavily overlapping 95% CIs). With exact baseline line-to-test coverage available and `28` failing training commits, deterministic coverage overlap already captures most of the prioritization signal, while LightGBM over-splits on continuous runtime/history features.
+- **Honest verdict:** Both `changed_region_cov` and `lgbm_ranker` beat `recent_fail_first` (`8.62`), `random_expected` (`11.85`), and `default_order` (`18.44`). However, **`lgbm_ranker` does not beat the `changed_region_cov` heuristic** (`2.94` vs. `2.50` runs, heavily overlapping 95% CIs). With exact baseline line-to-test coverage available and `28` failing training commits, deterministic coverage overlap already captures most of the prioritization signal, while LightGBM over-splits on continuous runtime/history features.
 
 ### 2. Multi-Bug Failure-Log Clustering (`split='multi_eval'`, `25` commits)
 
@@ -96,6 +96,6 @@ Evaluated on **PicoRV32** (`49` `cocotb` tests × `2` seeds across `90` single-b
 
 ## Limitations
 1. **Small held-out failure sample (`n=16` failing test commits, `n=25` multi-bug commits):** Bootstrap 95% confidence intervals remain wide, preventing strong claims between close methods.
-2. **ML did not beat the coverage heuristic:** On clean single-file RTL with exact baseline line-to-test coverage, `changed_region_cov` (`2.50` runs) matched/slightly outperformed `lgbm_ranker` (`2.81` runs). ML ranking would likely add more value on multi-module SoCs with stale/noisy coverage, testbench bugs, and larger commit histories.
+2. **ML did not beat the coverage heuristic:** On clean single-file RTL with exact baseline line-to-test coverage, `changed_region_cov` (`2.50` runs) matched/slightly outperformed `lgbm_ranker` (`2.94` runs). ML ranking would likely add more value on multi-module SoCs with stale/noisy coverage, testbench bugs, and larger commit histories.
 3. **Synthetic mutants & zero flakiness:** Mutants are deterministic single/pair line edits (`0` flaky pairs across seeds `42`/`101`) and omit optional PicoRV32 blocks (`ENABLE_IRQ=0`, `ENABLE_MUL=0`, `COMPRESSED_ISA=0`); real historical git fix commits were not inverted.
 4. **Templated simulation logs:** Our `cocotb` assertions emit only 6 distinct error templates, limiting text-only clustering separation compared to rich industrial logs.

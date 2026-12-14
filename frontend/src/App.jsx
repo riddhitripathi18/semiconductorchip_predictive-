@@ -122,8 +122,8 @@ function OverviewTab({ data }) {
             <span>LightGBM Ranker</span>
             <Sparkles size={15} />
           </div>
-          <div className="hero-kpi-val">2.81 runs</div>
-          <div className="hero-kpi-sub">All failing commits (3.64 focused; beats recent-fail 8.62)</div>
+          <div className="hero-kpi-val">2.94 runs</div>
+          <div className="hero-kpi-sub">All failing commits (3.82 focused; beats recent-fail 8.62)</div>
         </div>
 
         <div className="hero-kpi" style={{ "--accent": "var(--indigo)" }}>
@@ -211,7 +211,7 @@ function OverviewTab({ data }) {
           <Info size={18} style={{ flexShrink: 0, marginTop: 1 }} />
           <div>
             <strong>Honest evaluation:</strong> Both <code>changed_region_cov</code> (2.50 runs all / 3.09 focused)
-            and <code>lgbm_ranker</code> (2.81 runs all / 3.64 focused) dramatically outperform{" "}
+            and <code>lgbm_ranker</code> (2.94 runs all / 3.82 focused) dramatically outperform{" "}
             <code>recent_fail_first</code> (8.62) and <code>default_order</code> (18.44). Because their 95%
             bootstrap confidence intervals overlap, deterministic line-coverage overlap is doing most of the heavy
             lifting here.

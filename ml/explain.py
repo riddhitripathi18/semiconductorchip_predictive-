@@ -68,20 +68,33 @@ def explain_rankings(
     contribs = np.asarray(model.predict(x_mat, pred_contrib=True))[:, :-1]
     scores = model.predict(x_mat)
 
-    work = df[["commit_order", "change_id", "test_id", "failed", "commit_num_failed", "changed_regions_str"]].copy()
+    work = df[
+        [
+            "commit_order",
+            "change_id",
+            "test_id",
+            "failed",
+            "hist_mean_runtime_s",
+            "commit_num_failed",
+            "changed_regions_str",
+        ]
+    ].copy()
     work["lgbm_score"] = scores
-    work["rank"] = (
-        work.groupby("change_id")["lgbm_score"]
-        .rank(ascending=False, method="first")
-        .astype(int)
-    )
+    work["_orig_idx"] = np.arange(len(work))
+    work = work.sort_values(
+        ["commit_order", "lgbm_score", "hist_mean_runtime_s", "test_id"],
+        ascending=[True, False, True, True],
+        kind="mergesort",
+    ).reset_index(drop=True)
+    work["rank"] = work.groupby("change_id", sort=False).cumcount() + 1
 
     reasons: list[str] = []
     top_drivers: list[str] = []
     for row_idx in range(len(work)):
         row = work.iloc[row_idx]
-        c_vec = contribs[row_idx]
-        x_vec = x_mat[row_idx]
+        orig_idx = int(row["_orig_idx"])
+        c_vec = contribs[orig_idx]
+        x_vec = x_mat[orig_idx]
         regions_str = str(row["changed_regions_str"])
 
         # Pick strongest positive drivers first (or strongest absolute if none positive)
@@ -112,7 +125,7 @@ def explain_rankings(
 
     work["top_drivers"] = top_drivers
     work["explanation"] = reasons
-    return work.sort_values(["commit_order", "rank"], kind="mergesort").reset_index(drop=True)
+    return work.drop(columns=["_orig_idx"]).reset_index(drop=True)
 
 
 def localize_regions_for_commit(

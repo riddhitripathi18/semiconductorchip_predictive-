@@ -43,7 +43,11 @@ def _first_fail_rank(df: pd.DataFrame, score_col: str | None) -> int:
     if score_col is None:
         ordered = df.reset_index(drop=True)
     else:
-        ordered = df.sort_values([score_col, "test_id"], ascending=[False, True], kind="mergesort").reset_index(drop=True)
+        ordered = df.sort_values(
+            [score_col, "hist_mean_runtime_s", "test_id"],
+            ascending=[False, True, True],
+            kind="mergesort",
+        ).reset_index(drop=True)
     fails = ordered.index[ordered["failed"] == 1].tolist()
     return (fails[0] + 1) if fails else len(ordered)
 
@@ -59,7 +63,7 @@ def render_overview_tab(data: dict[str, Any]) -> None:
     st.bar_chart(sub.set_index("method")["runs_mean"], width="stretch")
     st.info(
         "Honest takeaway: both `changed_region_cov` (2.50 runs all / 3.09 focused) and `lgbm_ranker` "
-        "(2.81 runs all / 3.64 focused) strongly beat `recent_fail_first` (8.62) and `default_order` (18.44), "
+        "(2.94 runs all / 3.82 focused) strongly beat `recent_fail_first` (8.62) and `default_order` (18.44), "
         "with overlapping 95% bootstrap CIs showing coverage overlap carries most of the prioritization signal."
     )
 

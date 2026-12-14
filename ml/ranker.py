@@ -37,15 +37,29 @@ FEATURE_COLS: tuple[str, ...] = (
     "hist_mean_runtime_s",
     *[f"diff_reg_{r}" for r in ds_mod.ACTIVE_REGIONS],
     *[f"cov_reg_{r}" for r in ds_mod.ACTIVE_REGIONS],
-    *[f"op_{g}" for g in ("cond", "logic", "shift", "arith", "bit", "reset", "const")],
 )
 
 
 def _assert_no_post_run_features(feature_cols: tuple[str, ...]) -> None:
-    """Guard against accidentally including post-run or target columns."""
-    forbidden = {"failed", "flaky", "commit_num_failed", "runtime_s", "split", "change_id", "test_id"}
+    """Guard against post-run, target, or synthetic generator label columns."""
+    forbidden = {
+        "failed",
+        "flaky",
+        "commit_num_failed",
+        "runtime_s",
+        "split",
+        "change_id",
+        "test_id",
+        "op_cond",
+        "op_logic",
+        "op_shift",
+        "op_arith",
+        "op_bit",
+        "op_reset",
+        "op_const",
+    }
     overlap = forbidden.intersection(feature_cols)
-    assert not overlap, f"Forbidden target/post-run columns in features: {overlap}"
+    assert not overlap, f"Forbidden target/post-run/synthetic columns in features: {overlap}"
 
 
 def prepare_ranking_groups(df: pd.DataFrame) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, list[int]]:
@@ -112,7 +126,18 @@ def run_training_and_eval(
     with open(data_dir / "ranker_model.pkl", "wb") as f:
         pickle.dump({"model": model, "features": list(FEATURE_COLS), "seed": seed}, f)
 
-    pred_df = test_df[["commit_order", "change_id", "test_id", "failed", "runtime_s", "commit_num_failed", "changed_regions_str"]].copy()
+    pred_df = test_df[
+        [
+            "commit_order",
+            "change_id",
+            "test_id",
+            "failed",
+            "runtime_s",
+            "hist_mean_runtime_s",
+            "commit_num_failed",
+            "changed_regions_str",
+        ]
+    ].copy()
     pred_df["lgbm_score"] = test_scores.to_numpy()
     pred_df["base_recent_score"] = baselines.score_recently_failed_first(test_df).to_numpy()
     pred_df["base_cov_score"] = baselines.score_changed_region_coverage(test_df).to_numpy()

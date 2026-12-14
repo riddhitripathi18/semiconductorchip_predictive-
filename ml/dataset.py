@@ -257,14 +257,17 @@ def build_datasets(
     dataset_df = pd.DataFrame(dataset_rows)
     failures_df = pd.DataFrame(failure_rows)
 
-    verify_no_leakage(dataset_df)
+    verify_no_leakage(dataset_df, manifest=manifest)
     dataset_df.to_parquet(data_dir / "dataset.parquet", index=False)
     failures_df.to_parquet(data_dir / "failures.parquet", index=False)
     return dataset_df, failures_df
 
 
-def verify_no_leakage(df: pd.DataFrame) -> None:
-    """Assert strict commit-level splits and past-only historical features."""
+def verify_no_leakage(
+    df: pd.DataFrame,
+    manifest: dict[str, Any] | None = None,
+) -> None:
+    """Assert commit-level splits, disjoint RTL lines, and strict t-1 history across all commits."""
     train_df = df[df["split"] == "train"]
     test_df = df[df["split"] == "test"]
     multi_df = df[df["split"] == "multi_eval"]
@@ -280,10 +283,23 @@ def verify_no_leakage(df: pd.DataFrame) -> None:
         "Leakage: train commit_order overlaps test commit_order!"
     )
 
-    first_commit = df[df["commit_order"] == 1]
-    assert (first_commit["hist_fail_rate"] == 0.0).all(), "Leakage in first commit hist_fail_rate!"
-    assert (first_commit["hist_recent5_fail_rate"] == 0.0).all(), "Leakage in first commit recent5!"
-    assert (first_commit["hist_same_region_fail_rate"] == 0.0).all(), "Leakage in region history!"
+    if manifest is not None:
+        by_id = {m["change_id"]: m for m in manifest.get("mutants", [])}
+        tr_lines = {ln for cid in train_cids if cid in by_id for ln in by_id[cid]["changed_lines"]}
+        te_lines = {ln for cid in test_cids if cid in by_id for ln in by_id[cid]["changed_lines"]}
+        assert tr_lines.isdisjoint(te_lines), f"Leakage: shared changed_lines across splits: {tr_lines & te_lines}"
+
+    singles = df[df["split"].isin(["train", "test"])].sort_values(["commit_order", "test_id"])
+    hist_f: dict[str, list[int]] = {}
+    for _, grp in singles.groupby("commit_order", sort=True):
+        for _, r in grp.iterrows():
+            past = hist_f.get(str(r["test_id"]), [])
+            exp_rate = sum(past) / len(past) if past else 0.0
+            exp_rec5 = sum(past[-5:]) / len(past[-5:]) if past else 0.0
+            assert abs(float(r["hist_fail_rate"]) - exp_rate) < 1e-9, "Leakage in hist_fail_rate!"
+            assert abs(float(r["hist_recent5_fail_rate"]) - exp_rec5) < 1e-9, "Leakage in hist_recent5!"
+        for _, r in grp.iterrows():
+            hist_f.setdefault(str(r["test_id"]), []).append(int(r["failed"]))
 
 
 def main() -> None:

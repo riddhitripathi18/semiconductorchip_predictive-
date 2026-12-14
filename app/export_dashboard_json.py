@@ -27,7 +27,9 @@ def _first_fail_rank(df: pd.DataFrame, score_col: str | None) -> int:
         ordered = df.reset_index(drop=True)
     else:
         ordered = df.sort_values(
-            [score_col, "test_id"], ascending=[False, True], kind="mergesort"
+            [score_col, "hist_mean_runtime_s", "test_id"],
+            ascending=[False, True, True],
+            kind="mergesort",
         ).reset_index(drop=True)
     fails = ordered.index[ordered["failed"] == 1].tolist()
     return int(fails[0] + 1) if fails else len(ordered)
