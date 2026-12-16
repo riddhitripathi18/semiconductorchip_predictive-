@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Cpu,
+  Download,
   FolderKanban,
   Gauge,
   HelpCircle,
   ListOrdered,
   Moon,
   Sun,
+  Upload,
   Zap,
 } from "lucide-react";
 
@@ -443,6 +445,183 @@ function ClustersTab({ data }) {
   );
 }
 
+function UploadCheckTab() {
+  const [file, setFile] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [errMsg, setErrMsg] = useState("");
+  const [result, setResult] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+
+  async function handleRunCheck(selectedFile) {
+    const target = selectedFile || file;
+    if (!target) return;
+    const isVerilog = target.name.toLowerCase().endsWith(".v");
+    const endpoint = isVerilog ? "/api/check-verilog" : "/api/check-csv";
+
+    setLoading(true);
+    setErrMsg("");
+    setResult(null);
+    try {
+      const form = new FormData();
+      form.append("file", target);
+      const res = await fetch(endpoint, { method: "POST", body: form });
+      const body = await res.json();
+      if (!res.ok) {
+        throw new Error(body.detail || `Server returned ${res.status}`);
+      }
+      setResult(body);
+    } catch (err) {
+      setErrMsg(
+        `Could not check file (${err.message}). Make sure the Python API is running: uvicorn app.api:app --port 8000`
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const shownRows = result ? (showAll ? result.predictions : result.predictions.slice(0, 10)) : [];
+
+  return (
+    <div>
+      <div className="callout" style={{ marginTop: 0, marginBottom: 18 }}>
+        <Upload size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <strong>Check your own file with the trained AI model:</strong> Upload either a modified{" "}
+          <code>.v</code> chip file (like <code>picorv32.v</code>) or a test-feature <code>.csv</code> file. The
+          model will score it live and tell you which tests to run first.
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h2>Upload Data for Live AI Check</h2>
+            <p className="muted" style={{ margin: "4px 0 0" }}>
+              Needs the local API running: <code>uvicorn app.api:app --port 8000</code>
+            </p>
+          </div>
+          <a
+            href="/api/sample-csv"
+            download="sample_test_data.csv"
+            className="seg-btn"
+            style={{
+              border: "1px solid var(--border)",
+              textDecoration: "none",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <Download size={14} />
+            Download Sample CSV
+          </a>
+        </div>
+
+        <div className="controls" style={{ marginTop: 8 }}>
+          <input
+            type="file"
+            accept=".csv,.v"
+            onChange={(e) => {
+              const picked = e.target.files?.[0] || null;
+              setFile(picked);
+              if (picked) handleRunCheck(picked);
+            }}
+          />
+          <button
+            className="tab-btn active"
+            disabled={!file || loading}
+            onClick={() => handleRunCheck(file)}
+          >
+            <Upload size={14} />
+            {loading ? "Checking with AI..." : "Run AI Model Check"}
+          </button>
+        </div>
+
+        {errMsg && (
+          <div
+            className="callout"
+            style={{ background: "var(--red-soft)", borderColor: "var(--red)", color: "var(--red)" }}
+          >
+            <div>{errMsg}</div>
+          </div>
+        )}
+      </div>
+
+      {result && (
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h2>AI Check Results ({result.source})</h2>
+              <p className="muted" style={{ margin: "4px 0 0" }}>
+                Affected chip part: {String(result.changed_regions || "").split(",").map(friendlyRegion).join(", ")}
+              </p>
+            </div>
+            <button
+              className="seg-btn"
+              style={{ border: "1px solid var(--border)" }}
+              onClick={() => setShowAll((s) => !s)}
+            >
+              {showAll ? "Show only Top 10" : `Show all ${result.num_rows} rows`}
+            </button>
+          </div>
+
+          <div className="kpi-grid" style={{ marginBottom: 16 }}>
+            <div className="kpi">
+              <div className="kpi-label">Tests Scored</div>
+              <div className="kpi-val">{result.num_rows}</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Top Recommended Test</div>
+              <div style={{ fontSize: 15, fontWeight: 700, marginTop: 6 }} className="mono">
+                {result.predictions[0]?.test_id}
+              </div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Ground-Truth Check</div>
+              <div className="kpi-val" style={{ color: result.first_fail_rank ? "var(--green)" : "var(--muted)" }}>
+                {result.has_ground_truth ? `Caught at #${result.first_fail_rank}` : "Prediction only"}
+              </div>
+            </div>
+          </div>
+
+          <div className="table-wrap table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Run Order</th>
+                  <th>Test Name</th>
+                  {result.has_ground_truth && <th>Actual Result</th>}
+                  <th>AI Score</th>
+                  <th>Why AI Picked It First (Plain English)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shownRows.map((r) => (
+                  <tr key={`${r.change_id}-${r.test_id}`} className={r.failed === 1 ? "row-fail" : ""}>
+                    <td className="mono">
+                      <strong>#{r.rank}</strong>
+                    </td>
+                    <td className="mono">{r.test_id}</td>
+                    {result.has_ground_truth && (
+                      <td>
+                        <span className={`badge ${r.failed === 1 ? "badge-fail" : "badge-pass"}`}>
+                          {r.failed === 1 ? "CAUGHT BUG" : "Passed"}
+                        </span>
+                      </td>
+                    )}
+                    <td className="mono">{r.score.toFixed(2)}</td>
+                    <td>{friendlyExplanation(r.explanation)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -502,11 +681,16 @@ export default function App() {
           <FolderKanban size={15} />
           3. Group Error Logs
         </button>
+        <button className={`tab-btn ${tab === "upload" ? "active" : ""}`} onClick={() => setTab("upload")}>
+          <Upload size={15} />
+          4. Upload &amp; Check Data
+        </button>
       </nav>
 
       {tab === "overview" && <OverviewTab data={data} />}
       {tab === "ranker" && <TryOneBugTab data={data} />}
       {tab === "clusters" && <ClustersTab data={data} />}
+      {tab === "upload" && <UploadCheckTab />}
     </div>
   );
 }

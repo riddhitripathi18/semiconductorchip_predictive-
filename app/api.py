@@ -143,9 +143,9 @@ def sample_csv() -> str:
 
 
 @app.post("/api/check-csv")
-async def check_csv(file: UploadFile = File(...)) -> dict[str, Any]:
+def check_csv(file: UploadFile = File(...)) -> dict[str, Any]:
     """Score an uploaded CSV of test rows with the trained LightGBM ranker."""
-    raw = await file.read()
+    raw = file.file.read()
     try:
         df = pd.read_csv(io.BytesIO(raw))
     except Exception as exc:
@@ -161,9 +161,9 @@ async def check_csv(file: UploadFile = File(...)) -> dict[str, Any]:
 
 
 @app.post("/api/check-verilog")
-async def check_verilog(file: UploadFile = File(...)) -> dict[str, Any]:
+def check_verilog(file: UploadFile = File(...)) -> dict[str, Any]:
     """Diff an uploaded Verilog file against baseline PicoRV32 and rank tests to run."""
-    raw = await file.read()
+    raw = file.file.read()
     new_lines = raw.decode("utf-8", errors="replace").splitlines()
     state = _load_state()
     base_lines: list[str] = state["base_lines"]
