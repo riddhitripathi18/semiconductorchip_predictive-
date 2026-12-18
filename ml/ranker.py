@@ -26,6 +26,21 @@ FEATURE_COLS: tuple[str, ...] = (
     "diff_size",
     "touches_changed_line",
     "changed_lines_hit_count",
+    "changed_lines_hit_frac",
+    "changed_line_min_reach",
+    "changed_line_rarity_sum",
+    "changed_line_rarity_max",
+    "edited_line_uncovered",
+    "fallback_line_hits",
+    "fallback_line_hit_frac",
+    "fallback_line_rarity_max",
+    "effective_line_hits",
+    "effective_line_hit_frac",
+    "effective_line_rarity_sum",
+    "effective_line_rarity_max",
+    "instr_signal_overlap_count",
+    "instr_signal_overlap_frac",
+    "instr_signal_rarity_sum",
     "changed_region_cov_sum",
     "changed_region_cov_max",
     "changed_region_cov_mean",
@@ -122,6 +137,19 @@ def run_training_and_eval(
     ml_rows = baselines.summarize_method(test_df, test_scores, "lgbm_ranker", seed=seed)
     comparison = pd.concat([base_table, pd.DataFrame(ml_rows)], ignore_index=True)
 
+    cov_scores = baselines.score_changed_region_coverage(test_df)
+    paired_df = pd.DataFrame(
+        baselines.paired_comparison(
+            test_df,
+            test_scores,
+            cov_scores,
+            name_a="lgbm_ranker",
+            name_b="changed_region_cov",
+            seed=seed,
+        )
+    )
+    paired_df.to_csv(data_dir / "paired_comparison.csv", index=False)
+
     # Save model, test predictions, and comparison metrics
     with open(data_dir / "ranker_model.pkl", "wb") as f:
         pickle.dump({"model": model, "features": list(FEATURE_COLS), "seed": seed}, f)
@@ -158,6 +186,10 @@ def main() -> None:
         sub = comparison[comparison["subset"] == subset]
         print(f"\n=== Test Split Ranking Comparison ({subset}) ===")
         print(sub.to_string(index=False))
+
+    paired = pd.read_csv(DEFAULT_DATA_DIR / "paired_comparison.csv")
+    print("\n=== Paired Comparison: lgbm_ranker minus changed_region_cov (negative = faster) ===")
+    print(paired.to_string(index=False))
 
     importances = pd.Series(model.feature_importances_, index=FEATURE_COLS).sort_values(ascending=False)
     print("\n=== Top 10 LightGBM Split Features ===")

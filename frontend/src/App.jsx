@@ -56,11 +56,18 @@ function friendlyRegion(reg) {
 }
 
 function friendlyExplanation(text) {
-  let out = String(text || "");
+  let out = String(text || "").trim();
+  if (!out) return "—";
   for (const [raw, label] of Object.entries(REGION_LABELS)) {
     out = out.replaceAll(raw, label);
   }
-  return out.replace(/^Ranked #\d+ because it /, "Picked because it ");
+  out = out.replace(/^Ranked #\d+ because it /, "Picked because it ");
+  // Deduplicate any repeated semicolon-separated clauses after region mapping
+  const body = out.replace(/\.$/, "");
+  const prefix = body.startsWith("Picked because it ") ? "Picked because it " : "";
+  const rest = prefix ? body.slice(prefix.length) : body;
+  const uniqueParts = [...new Set(rest.split("; ").map((p) => p.trim()).filter(Boolean))];
+  return `${prefix}${uniqueParts.join("; ")}.`;
 }
 
 function OverviewTab({ data }) {
@@ -152,6 +159,17 @@ function OverviewTab({ data }) {
             </button>
           </div>
         </div>
+
+        {commit.edited_line_uncovered === 1 && (
+          <div
+            className="callout"
+            style={{ background: "var(--amber-soft, #fef3c7)", borderColor: "var(--amber)", color: "#92400e", marginTop: 12 }}
+          >
+            <div>
+              <strong>Notice:</strong> no test executes the edited line, so this ranking is generic
+            </div>
+          </div>
+        )}
 
         <div style={{ marginTop: 12 }}>
           {rows.map((r) => {
@@ -258,6 +276,17 @@ function TryOneBugTab({ data }) {
           </div>
         </div>
 
+        {commit.edited_line_uncovered === 1 && (
+          <div
+            className="callout"
+            style={{ background: "var(--amber-soft, #fef3c7)", borderColor: "var(--amber)", color: "#92400e", marginTop: 12 }}
+          >
+            <div>
+              <strong>Notice:</strong> no test executes the edited line, so this ranking is generic
+            </div>
+          </div>
+        )}
+
         <div style={{ marginTop: 12 }}>
           <button className="seg-btn" style={{ border: "1px solid var(--border)" }} onClick={() => setShowCode((s) => !s)}>
             {showCode ? "Hide raw Verilog edit" : "Show raw Verilog line that broke"}
@@ -302,8 +331,8 @@ function TryOneBugTab({ data }) {
               <tr>
                 <th>Run Order</th>
                 <th>Test Name</th>
-                <th>Result</th>
-                <th>Why AI Picked It First (Plain English)</th>
+                <th>Actual Result</th>
+                <th>Why AI Picked It First (Top 10 Only)</th>
               </tr>
             </thead>
             <tbody>
@@ -318,7 +347,7 @@ function TryOneBugTab({ data }) {
                       {t.failed ? "CAUGHT BUG" : "Passed"}
                     </span>
                   </td>
-                  <td>{friendlyExplanation(t.explanation)}</td>
+                  <td>{t.rank <= 10 ? friendlyExplanation(t.explanation) : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -565,6 +594,24 @@ function UploadCheckTab() {
             </button>
           </div>
 
+          {result.edited_line_uncovered && (
+            <div
+              className="callout"
+              style={{
+                background: "#fef3c7",
+                borderColor: "var(--amber)",
+                color: "#92400e",
+                marginTop: 0,
+                marginBottom: 14,
+              }}
+            >
+              <div>
+                <strong>Notice:</strong>{" "}
+                {result.uncovered_warning || "no test executes the edited line, so this ranking is generic"}
+              </div>
+            </div>
+          )}
+
           <div className="kpi-grid" style={{ marginBottom: 16 }}>
             <div className="kpi">
               <div className="kpi-label">Tests Scored</div>
@@ -577,9 +624,22 @@ function UploadCheckTab() {
               </div>
             </div>
             <div className="kpi">
-              <div className="kpi-label">Ground-Truth Check</div>
-              <div className="kpi-val" style={{ color: result.first_fail_rank ? "var(--green)" : "var(--muted)" }}>
-                {result.has_ground_truth ? `Caught at #${result.first_fail_rank}` : "Prediction only"}
+              <div className="kpi-label">Real Runs to First Failure</div>
+              <div
+                className="kpi-val"
+                style={{
+                  color: result.first_fail_rank
+                    ? "var(--green)"
+                    : result.has_ground_truth
+                      ? "var(--amber)"
+                      : "var(--muted)",
+                }}
+              >
+                {result.has_ground_truth
+                  ? result.first_fail_rank
+                    ? `Caught at #${result.first_fail_rank}`
+                    : "Uncaught (0/49 failed)"
+                  : "Prediction only"}
               </div>
             </div>
           </div>
@@ -592,7 +652,7 @@ function UploadCheckTab() {
                   <th>Test Name</th>
                   {result.has_ground_truth && <th>Actual Result</th>}
                   <th>AI Score</th>
-                  <th>Why AI Picked It First (Plain English)</th>
+                  <th>Why AI Picked It First (Top 10 Only)</th>
                 </tr>
               </thead>
               <tbody>
@@ -610,7 +670,7 @@ function UploadCheckTab() {
                       </td>
                     )}
                     <td className="mono">{r.score.toFixed(2)}</td>
-                    <td>{friendlyExplanation(r.explanation)}</td>
+                    <td>{r.rank <= 10 ? friendlyExplanation(r.explanation) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

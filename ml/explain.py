@@ -24,42 +24,83 @@ import dataset as ds_mod  # noqa: E402
 import ranker as ranker_mod  # noqa: E402
 
 
-def _format_feature_reason(feat: str, val: float, regions_str: str) -> str:
-    """Translate one ``(feature_name, feature_value)`` pair into plain English."""
-    if feat in {"touches_changed_line", "changed_lines_hit_count"}:
+_CONSTANT_SKIP_FEATURES = {
+    "diff_size",
+    "edited_line_uncovered",
+    "changed_line_min_reach",
+}
+
+
+def _format_feature_reason(
+    feat: str,
+    val: float,
+    regions_str: str,
+    uncovered: bool = False,
+    min_reach: int = 0,
+) -> tuple[str, str] | None:
+    """Translate ``(feature_name, val)`` into a deduplicated ``(concept_group, plain_phrase)``."""
+    if feat in _CONSTANT_SKIP_FEATURES or feat.startswith("diff_reg_"):
+        return None
+    if feat in {
+        "touches_changed_line",
+        "changed_lines_hit_count",
+        "changed_lines_hit_frac",
+        "effective_line_hits",
+        "effective_line_hit_frac",
+    }:
+        if uncovered:
+            if "effective_" in feat and val > 0:
+                return ("fallback_hit", "exercises nearby covered lines in the same chip block")
+            return None
         if val > 0:
-            return f"directly exercises modified line(s) in {regions_str}"
-        return f"does not directly hit modified lines in {regions_str}"
+            return ("line_hit", f"runs the edited line(s) in {regions_str}")
+        return ("line_hit", "does not execute the edited line(s)")
+    if feat in {"fallback_line_hits", "fallback_line_hit_frac", "fallback_line_rarity_max"}:
+        if val > 0:
+            return ("fallback_hit", "exercises nearby covered lines in the same chip block")
+        return None
+    if feat in {
+        "changed_line_rarity_sum",
+        "changed_line_rarity_max",
+        "effective_line_rarity_sum",
+        "effective_line_rarity_max",
+    }:
+        if val > 0 and not uncovered and 0 < min_reach <= 12:
+            return ("line_rarity", f"hits a rare line reached by only {min_reach} test(s)")
+        return None
+    if feat in {"instr_signal_overlap_count", "instr_signal_overlap_frac", "instr_signal_rarity_sum"}:
+        if val > 0:
+            return ("instr_signal", "executes instruction signals named on the edited line")
+        return None
     if feat in {"changed_region_cov_sum", "changed_region_cov_max", "changed_region_cov_mean"}:
-        return f"covers {regions_str} well ({val:.0%})"
+        return ("region_cov", f"covers {regions_str} ({val:.0%})")
     if feat == "hist_same_region_fail_rate":
-        return f"caught {val:.0%} of prior bugs in {regions_str}"
+        return ("hist_region", f"caught {val:.0%} of prior bugs in {regions_str}")
     if feat in {"hist_recent5_fail_rate", "hist_fail_rate"}:
-        return f"has a {val:.0%} historical failure rate"
+        return ("hist_rate", f"has a {val:.0%} historical failure rate")
     if feat == "hist_runs_since_last_fail":
-        return f"failed {int(val)} commit(s) ago" if val <= 5 else "has not failed recently"
+        phrase = f"failed {int(val)} commit(s) ago" if val <= 5 else "has not failed recently"
+        return ("hist_recency", phrase)
     if feat == "hist_mean_runtime_s":
-        return f"simulates quickly ({val:.3f}s)"
+        return ("runtime", f"simulates quickly ({val:.3f}s)")
     if feat == "baseline_lines_covered":
-        return f"exercises {int(val)} RTL lines overall"
+        return ("breadth", f"exercises {int(val)} RTL lines overall")
     if feat.startswith("cov_reg_"):
         reg = feat.removeprefix("cov_reg_")
-        return f"exercises {reg} ({val:.0%})"
-    if feat.startswith("diff_reg_"):
-        reg = feat.removeprefix("diff_reg_")
-        return f"commit modifies {reg}"
+        return ("region_cov", f"exercises {reg} ({val:.0%})")
     if feat.startswith("op_"):
         op_name = feat.removeprefix("op_")
-        return f"change is a {op_name} mutation"
-    return f"{feat}={val:.2f}"
+        return ("mutation_op", f"change is a {op_name} mutation")
+    return (feat, f"{feat}={val:.2f}")
 
 
 def explain_rankings(
     df: pd.DataFrame,
     model_bundle: dict[str, Any],
     top_k_reasons: int = 3,
+    max_reason_rank: int = 10,
 ) -> pd.DataFrame:
-    """Compute per-(change, test) TreeSHAP attributions and plain-English reasons."""
+    """Compute per-(change, test) TreeSHAP attributions and top-10 deduplicated plain-English reasons."""
     model = model_bundle["model"]
     features: list[str] = model_bundle["features"]
     x_mat = df[features].to_numpy(dtype=float)
@@ -68,6 +109,7 @@ def explain_rankings(
     contribs = np.asarray(model.predict(x_mat, pred_contrib=True))[:, :-1]
     scores = model.predict(x_mat)
 
+    extra_cols = [c for c in ("edited_line_uncovered", "changed_line_min_reach") if c in df.columns]
     work = df[
         [
             "commit_order",
@@ -77,8 +119,13 @@ def explain_rankings(
             "hist_mean_runtime_s",
             "commit_num_failed",
             "changed_regions_str",
+            *extra_cols,
         ]
     ].copy()
+    if "edited_line_uncovered" not in work.columns:
+        work["edited_line_uncovered"] = 0
+    if "changed_line_min_reach" not in work.columns:
+        work["changed_line_min_reach"] = 0
     work["lgbm_score"] = scores
     work["_orig_idx"] = np.arange(len(work))
     work = work.sort_values(
@@ -92,29 +139,49 @@ def explain_rankings(
     top_drivers: list[str] = []
     for row_idx in range(len(work)):
         row = work.iloc[row_idx]
+        rank_num = int(row["rank"])
+        if rank_num > max_reason_rank:
+            reasons.append("")
+            top_drivers.append("")
+            continue
+
         orig_idx = int(row["_orig_idx"])
         c_vec = contribs[orig_idx]
         x_vec = x_mat[orig_idx]
         regions_str = str(row["changed_regions_str"])
+        is_uncovered = bool(int(row["edited_line_uncovered"]))
+        min_reach = int(row["changed_line_min_reach"])
 
-        # Pick strongest positive drivers first (or strongest absolute if none positive)
+        # Pick strongest positive drivers first, deduplicated by concept group and phrase
         pos_order = [i for i in np.argsort(-c_vec) if c_vec[i] > 0.01]
         if not pos_order:
             pos_order = list(np.argsort(-np.abs(c_vec)))
-        picked = pos_order[:top_k_reasons]
 
         phrases: list[str] = []
+        seen_concepts: set[str] = set()
         seen_phrases: set[str] = set()
         driver_names: list[str] = []
-        for idx in picked:
+        for idx in pos_order:
             fname = features[idx]
-            phrase = _format_feature_reason(fname, float(x_vec[idx]), regions_str)
-            if phrase not in seen_phrases:
-                seen_phrases.add(phrase)
-                phrases.append(phrase)
-                driver_names.append(f"{fname}({c_vec[idx]:+.2f})")
+            formatted = _format_feature_reason(
+                fname,
+                float(x_vec[idx]),
+                regions_str,
+                uncovered=is_uncovered,
+                min_reach=min_reach,
+            )
+            if formatted is None:
+                continue
+            concept, phrase = formatted
+            if concept in seen_concepts or phrase in seen_phrases:
+                continue
+            seen_concepts.add(concept)
+            seen_phrases.add(phrase)
+            phrases.append(phrase)
+            driver_names.append(f"{fname}({c_vec[idx]:+.2f})")
+            if len(phrases) >= top_k_reasons:
+                break
 
-        rank_num = int(row["rank"])
         reason_text = (
             f"Ranked #{rank_num} because it " + "; ".join(phrases) + "."
             if phrases

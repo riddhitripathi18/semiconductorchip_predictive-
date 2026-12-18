@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import io
 import json
 import pickle
@@ -26,11 +27,12 @@ for _p in (str(ML_DIR), str(RUNNER_DIR)):
         sys.path.insert(0, _p)
 
 import coverage as cov_mod  # noqa: E402
-import dataset as ds_mod  # noqa: E402
 import explain as explain_mod  # noqa: E402
-import ranker as ranker_mod  # noqa: E402
+import features as feat_mod  # noqa: E402
 
-app = FastAPI(title="Predictive Verification Model Checker API", version="0.1.0")
+UNCOVERED_WARNING = "no test executes the edited line, so this ranking is generic"
+
+app = FastAPI(title="Predictive Verification Model Checker API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -39,19 +41,67 @@ app.add_middleware(
 )
 
 
+def _sha256_normalized(raw: bytes) -> str:
+    """Return hex SHA256 digest of line-ending-normalized file bytes."""
+    norm = b"\n".join(raw.decode("utf-8", errors="replace").encode("utf-8").splitlines())
+    return hashlib.sha256(norm).hexdigest()
+
+
+def _build_ground_truth_index(data_dir: Path = DATA_DIR) -> dict[str, dict[str, Any]]:
+    """Index recorded cocotb ground truth by SHA256 and filename for holdout & campaign RTL files."""
+    by_sha: dict[str, dict[str, Any]] = {}
+    by_name: dict[str, dict[str, Any]] = {}
+
+    holdout_gt = data_dir / "holdout_ground_truth.json"
+    if holdout_gt.exists():
+        bundle = json.loads(holdout_gt.read_text(encoding="utf-8"))
+        for bid, entry in bundle.get("entries", {}).items():
+            outcomes = {tid: int(v["failed"]) for tid, v in entry.get("test_outcomes", {}).items()}
+            rec = {"change_id": bid, "outcomes": outcomes, "num_failed": sum(outcomes.values())}
+            if entry.get("sha256"):
+                by_sha[entry["sha256"]] = rec
+            if entry.get("filename"):
+                by_name[entry["filename"].lower()] = rec
+
+    manifest_path = data_dir / "mutants" / "manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for m in manifest.get("mutants", []):
+            cid = m["change_id"]
+            rtl_path = REPO_ROOT / m["rtl_file"]
+            run_path = data_dir / "runs" / f"{cid}_seed42.json"
+            if not rtl_path.exists() or not run_path.exists():
+                continue
+            run_data = json.loads(run_path.read_text(encoding="utf-8"))
+            outcomes = {r["test_id"]: int(r["failed"]) for r in run_data.get("results", [])}
+            rec = {"change_id": cid, "outcomes": outcomes, "num_failed": sum(outcomes.values())}
+            digest = _sha256_normalized(rtl_path.read_bytes())
+            by_sha.setdefault(digest, rec)
+            by_name.setdefault(rtl_path.name.lower(), rec)
+
+    return {"by_sha": by_sha, "by_name": by_name}
+
+
 @functools.lru_cache(maxsize=1)
 def _load_state() -> dict[str, Any]:
-    """Load trained LightGBM bundle, baseline coverage, and latest history snapshot."""
+    """Load trained LightGBM bundle, baseline coverage context, history, and ground-truth map."""
     with open(DATA_DIR / "ranker_model.pkl", "rb") as f:
         bundle = pickle.load(f)
     baseline_cov = json.loads((DATA_DIR / "baseline_coverage.json").read_text(encoding="utf-8"))
     dataset_df = pd.read_parquet(DATA_DIR / "dataset.parquet")
     base_lines = BASE_RTL.read_text(encoding="utf-8").splitlines()
+    cov_ctx = feat_mod.CoverageContext(
+        baseline_cov=baseline_cov,
+        base_lines=base_lines,
+        test_instrs=feat_mod.extract_test_instructions(),
+    )
     return {
         "bundle": bundle,
         "baseline_cov": baseline_cov,
+        "cov_ctx": cov_ctx,
         "dataset": dataset_df,
         "base_lines": base_lines,
+        "gt_index": _build_ground_truth_index(DATA_DIR),
     }
 
 
@@ -71,8 +121,13 @@ def _latest_history_by_test(dataset_df: pd.DataFrame) -> dict[str, dict[str, flo
     return out
 
 
-def _score_and_explain(df: pd.DataFrame, bundle: dict[str, Any]) -> dict[str, Any]:
-    """Score ``df`` with the trained LightGBM ranker and build plain-English results."""
+def _score_and_explain(
+    df: pd.DataFrame,
+    bundle: dict[str, Any],
+    *,
+    has_ground_truth: bool,
+) -> dict[str, Any]:
+    """Score ``df`` with the trained LightGBM ranker and build Top-10 plain-English results."""
     work = df.copy()
     if "commit_order" not in work.columns:
         work["commit_order"] = 1
@@ -84,7 +139,7 @@ def _score_and_explain(df: pd.DataFrame, bundle: dict[str, Any]) -> dict[str, An
         work["commit_num_failed"] = int(work["failed"].sum())
     if "changed_regions_str" not in work.columns:
         touched = [
-            reg for reg in ds_mod.ACTIVE_REGIONS
+            reg for reg in feat_mod.ACTIVE_REGIONS
             if f"diff_reg_{reg}" in work.columns and work[f"diff_reg_{reg}"].max() > 0
         ]
         work["changed_regions_str"] = ",".join(touched) if touched else "unknown"
@@ -93,12 +148,16 @@ def _score_and_explain(df: pd.DataFrame, bundle: dict[str, Any]) -> dict[str, An
         if col not in work.columns:
             work[col] = 0.0
 
-    exp_df = explain_mod.explain_rankings(work, bundle, top_k_reasons=2)
-    has_ground_truth = "failed" in df.columns and int(df["failed"].sum()) > 0
+    exp_df = explain_mod.explain_rankings(work, bundle, top_k_reasons=2, max_reason_rank=10)
+    gt_num_failed = int(exp_df["failed"].sum()) if has_ground_truth else 0
     first_fail_rank = None
-    if has_ground_truth:
+    if has_ground_truth and gt_num_failed > 0:
         fails = exp_df.index[exp_df["failed"] == 1].tolist()
         first_fail_rank = int(fails[0] + 1) if fails else None
+
+    uncovered = bool(
+        "edited_line_uncovered" in work.columns and int(work["edited_line_uncovered"].max()) == 1
+    )
 
     rows = [
         {
@@ -107,14 +166,17 @@ def _score_and_explain(df: pd.DataFrame, bundle: dict[str, Any]) -> dict[str, An
             "test_id": str(r["test_id"]),
             "score": round(float(r["lgbm_score"]), 4),
             "failed": int(r["failed"]) if has_ground_truth else None,
-            "explanation": str(r["explanation"]),
+            "explanation": str(r["explanation"]) if int(r["rank"]) <= 10 else "",
         }
         for _, r in exp_df.iterrows()
     ]
     return {
         "num_rows": len(rows),
         "has_ground_truth": has_ground_truth,
+        "ground_truth_num_failed": gt_num_failed if has_ground_truth else None,
         "first_fail_rank": first_fail_rank,
+        "edited_line_uncovered": uncovered,
+        "uncovered_warning": UNCOVERED_WARNING if uncovered else "",
         "changed_regions": str(work["changed_regions_str"].iloc[0]),
         "predictions": rows,
     }
@@ -128,6 +190,7 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "num_features": len(state["bundle"]["features"]),
         "features": state["bundle"]["features"],
+        "holdout_gt_loaded": len(state["gt_index"]["by_sha"]) > 0,
     }
 
 
@@ -155,7 +218,8 @@ def check_csv(file: UploadFile = File(...)) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="CSV must be non-empty and include a 'test_id' column.")
 
     state = _load_state()
-    result = _score_and_explain(df, state["bundle"])
+    has_gt = "failed" in df.columns and df["failed"].notna().any()
+    result = _score_and_explain(df, state["bundle"], has_ground_truth=bool(has_gt))
     result["source"] = f"csv:{file.filename}"
     return result
 
@@ -167,6 +231,7 @@ def check_verilog(file: UploadFile = File(...)) -> dict[str, Any]:
     new_lines = raw.decode("utf-8", errors="replace").splitlines()
     state = _load_state()
     base_lines: list[str] = state["base_lines"]
+    cov_ctx: feat_mod.CoverageContext = state["cov_ctx"]
 
     max_len = max(len(base_lines), len(new_lines))
     changed_lines: set[int] = set()
@@ -182,44 +247,40 @@ def check_verilog(file: UploadFile = File(...)) -> dict[str, Any]:
     changed_regions = {
         cov_mod.line_to_region(ln)
         for ln in changed_lines
-        if cov_mod.line_to_region(ln) in ds_mod.ACTIVE_REGIONS
+        if cov_mod.line_to_region(ln) in feat_mod.ACTIVE_REGIONS
     }
     if not changed_regions:
         changed_regions = {cov_mod.line_to_region(ln) for ln in changed_lines}
 
-    baseline_cov = state["baseline_cov"]
+    commit_meta = cov_ctx.build_commit_metadata(changed_lines, new_lines=new_lines)
     history = _latest_history_by_test(state["dataset"])
 
+    digest = _sha256_normalized(raw)
+    fname_lower = Path(file.filename or "").name.lower()
+    gt_rec = state["gt_index"]["by_sha"].get(digest) or state["gt_index"]["by_name"].get(fname_lower)
+    gt_outcomes: dict[str, int] = gt_rec["outcomes"] if gt_rec else {}
+
     rows: list[dict[str, Any]] = []
-    for test_id, cov_info in baseline_cov.items():
-        cov_lines = set(cov_info.get("covered_lines", []))
-        reg_cov = cov_info["regions"]
-        line_hits = len(cov_lines & changed_lines)
-        changed_cov_vals = [reg_cov.get(r, 0.0) for r in changed_regions if r in reg_cov]
+    for test_id in state["baseline_cov"]:
         hist = history.get(test_id, {})
+        dyn_feats = cov_ctx.test_feature_dict(test_id, changed_regions, commit_meta)
         row: dict[str, Any] = {
             "change_id": file.filename or "uploaded.v",
             "test_id": test_id,
+            "failed": gt_outcomes.get(test_id, 0),
             "diff_size": len(changed_lines),
-            "touches_changed_line": int(line_hits > 0),
-            "changed_lines_hit_count": line_hits,
-            "changed_region_cov_sum": sum(changed_cov_vals),
-            "changed_region_cov_max": max(changed_cov_vals) if changed_cov_vals else 0.0,
-            "changed_region_cov_mean": sum(changed_cov_vals) / len(changed_cov_vals) if changed_cov_vals else 0.0,
-            "baseline_lines_covered": len(cov_lines),
             "hist_fail_rate": hist.get("hist_fail_rate", 0.0),
             "hist_recent5_fail_rate": hist.get("hist_recent5_fail_rate", 0.0),
             "hist_runs_since_last_fail": hist.get("hist_runs_since_last_fail", 1.0),
             "hist_same_region_fail_rate": hist.get("hist_same_region_fail_rate", 0.0),
             "hist_mean_runtime_s": hist.get("hist_mean_runtime_s", 0.01),
             "changed_regions_str": ",".join(sorted(changed_regions)),
+            **dyn_feats,
         }
-        for reg in ds_mod.ACTIVE_REGIONS:
-            row[f"diff_reg_{reg}"] = int(reg in changed_regions)
-            row[f"cov_reg_{reg}"] = float(reg_cov.get(reg, 0.0))
         rows.append(row)
 
-    result = _score_and_explain(pd.DataFrame(rows), state["bundle"])
+    result = _score_and_explain(pd.DataFrame(rows), state["bundle"], has_ground_truth=bool(gt_rec))
     result["source"] = f"verilog:{file.filename}"
     result["changed_lines"] = sorted(changed_lines)[:20]
+    result["edited_signals"] = sorted(commit_meta["edited_signals"])
     return result

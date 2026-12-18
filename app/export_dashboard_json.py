@@ -110,6 +110,7 @@ def build_dashboard_payload(data_dir: Path = DATA_DIR) -> dict[str, Any]:
                 "top1_hit": int(loc_row.get("top1_hit", 0)),
                 "top3_hit": int(loc_row.get("top3_hit", 0)),
                 "localization": reg_scores,
+                "edited_line_uncovered": int(c_rows["edited_line_uncovered"].max()) if "edited_line_uncovered" in c_rows.columns else 0,
                 "tests": [
                     {
                         "rank": int(r["rank"]),
@@ -119,8 +120,8 @@ def build_dashboard_payload(data_dir: Path = DATA_DIR) -> dict[str, Any]:
                         "lgbm_score": round(float(r["lgbm_score"]), 4),
                         "base_cov_score": round(float(r["base_cov_score"]), 3),
                         "base_recent_score": round(float(r["base_recent_score"]), 3),
-                        "explanation": str(r["explanation"]),
-                        "top_drivers": str(r["top_drivers"]),
+                        "explanation": str(r["explanation"]) if int(r["rank"]) <= 10 and pd.notna(r["explanation"]) else "",
+                        "top_drivers": str(r["top_drivers"]) if int(r["rank"]) <= 10 and pd.notna(r["top_drivers"]) else "",
                     }
                     for _, r in merged.iterrows()
                 ],
@@ -151,9 +152,15 @@ def build_dashboard_payload(data_dir: Path = DATA_DIR) -> dict[str, Any]:
             }
         )
 
+    paired_path = data_dir / "paired_comparison.csv"
+    hold_cmp_path = data_dir / "holdout_comparison.csv"
+    hold_sum_path = data_dir / "holdout_summary.json"
     return {
         "metadata": manifest,
         "ranking_comparison": ranking_cmp.to_dict(orient="records"),
+        "paired_comparison": pd.read_csv(paired_path).to_dict(orient="records") if paired_path.exists() else [],
+        "holdout_comparison": pd.read_csv(hold_cmp_path).to_dict(orient="records") if hold_cmp_path.exists() else [],
+        "holdout_summary": json.loads(hold_sum_path.read_text(encoding="utf-8")) if hold_sum_path.exists() else None,
         "clustering_all": clust_all.to_dict(orient="records"),
         "clustering_unambiguous": clust_clean.to_dict(orient="records"),
         "localization_summary": loc_summary,

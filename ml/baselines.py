@@ -194,6 +194,54 @@ def evaluate_all_baselines(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
+def paired_comparison(
+    df: pd.DataFrame,
+    scores_a: pd.Series,
+    scores_b: pd.Series,
+    name_a: str = "lgbm_ranker",
+    name_b: str = "changed_region_cov",
+    n_boot: int = 2000,
+    seed: int = 42,
+) -> list[dict[str, Any]]:
+    """Compare two rankers commit-by-commit with 95% bootstrap CI on the difference (A - B)."""
+    m_a = per_commit_metrics(df, scores_a).rename(
+        columns={"runs_to_first_fail": "runs_a", "ttff_s": "ttff_a"}
+    )
+    m_b = per_commit_metrics(df, scores_b).rename(
+        columns={"runs_to_first_fail": "runs_b", "ttff_s": "ttff_b"}
+    )
+    merged = m_a.merge(m_b[["change_id", "runs_b", "ttff_b"]], on="change_id", how="inner")
+    merged["runs_diff"] = merged["runs_a"] - merged["runs_b"]
+
+    rows: list[dict[str, Any]] = []
+    for subset_name, sub in [
+        ("all", merged),
+        ("focused", merged[merged["bucket"] == "focused"]),
+        ("broad", merged[merged["bucket"] == "broad"]),
+    ]:
+        if sub.empty:
+            continue
+        diff_mean, diff_lo, diff_hi = bootstrap_ci(sub["runs_diff"].to_numpy(), n_boot=n_boot, seed=seed)
+        wins = int((sub["runs_diff"] < 0).sum())
+        ties = int((sub["runs_diff"] == 0).sum())
+        losses = int((sub["runs_diff"] > 0).sum())
+        rows.append(
+            {
+                "subset": subset_name,
+                "n_commits": len(sub),
+                "mean_a": round(float(sub["runs_a"].mean()), 2),
+                "mean_b": round(float(sub["runs_b"].mean()), 2),
+                "diff_mean_a_minus_b": round(diff_mean, 2),
+                "diff_ci95": f"[{diff_lo:.2f}, {diff_hi:.2f}]",
+                "wins": wins,
+                "ties": ties,
+                "losses": losses,
+                "comparator": f"{name_a} vs {name_b}",
+            }
+        )
+    return rows
+
+
 def main() -> None:
     """CLI entry point to evaluate all baselines on the held-out test split."""
     parser = argparse.ArgumentParser(description="Evaluate baseline test ranking heuristics.")

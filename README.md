@@ -15,15 +15,46 @@ Evaluated on **PicoRV32** (`49` `cocotb` tests × `2` seeds across `90` single-b
 
 ### 1. Regression Test Prioritization (`split='test'`, `16` failing commits: `11` focused, `5` broad)
 
+#### Before vs. After Finer Features (`26` region/history features $\rightarrow$ `41` line, rarity, fallback, & `instr_*` features)
+
 | Method | All (`n=16`) Runs [95% CI] | Focused (`n=11`) Runs | Focused Recall@10% | Focused Recall@20% | Broad (`n=5`) Runs |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | `default_order` | `18.44` `[11.50, 25.56]` | `26.36` | `0.0%` | `9.1%` | `1.00` |
 | `random_expected` | `11.85` `[7.12, 16.32]` | `16.73` | `12.5%` | `20.4%` | `1.10` |
 | `recent_fail_first` | `8.62` `[3.94, 14.06]` | `12.09` | `21.4%` | `36.4%` | `1.00` |
-| **`changed_region_cov`** | **`2.50`** `[1.06, 4.88]` | **`3.09`** | **`76.6%`** | **`90.9%`** | `1.20` |
-| **`lgbm_ranker`** | **`2.94`** `[1.00, 5.25]` | **`3.82`** | **`65.3%`** | **`81.8%`** | `1.00` |
+| `changed_region_cov` | `2.50` `[1.06, 4.88]` | `3.09` | `76.6%` | `90.9%` | `1.20` |
+| `lgbm_ranker` *(before, 26 feat.)* | `2.94` `[1.00, 5.25]` | `3.82` | `65.3%` | `81.8%` | `1.00` |
+| **`lgbm_ranker` *(after, 41 feat.)*** | **`1.88`** `[1.00, 3.12]` | **`2.27`** | **`76.6%`** | **`100.0%`** | **`1.00`** |
 
-- **Honest verdict:** Both `changed_region_cov` and `lgbm_ranker` beat `recent_fail_first` (`8.62`), `random_expected` (`11.85`), and `default_order` (`18.44`). However, **`lgbm_ranker` does not beat the `changed_region_cov` heuristic** (`2.94` vs. `2.50` runs, heavily overlapping 95% CIs). With exact baseline line-to-test coverage available and `28` failing training commits, deterministic coverage overlap already captures most of the prioritization signal, while LightGBM over-splits on continuous runtime/history features.
+- **Paired Comparison (`lgbm_ranker` minus `changed_region_cov` on the same `test` commits, negative = faster):**
+  - **All (`n=16`):** mean diff = `-0.62` runs `[95% CI: -2.25, 0.75]` (`3` wins, `12` ties, `1` loss)
+  - **Focused (`n=11`):** mean diff = `-0.82` runs `[95% CI: -3.18, 1.09]` (`2` wins, `8` ties, `1` loss)
+  - **Broad (`n=5`):** mean diff = `-0.20` runs `[95% CI: -0.60, 0.00]` (`1` win, `4` ties, `0` losses)
+- **Honest verdict:** Adding line-level fraction/rarity, same-block fallback, and `instr_*`/signal overlap cuts `lgbm_ranker` mean runs from `2.94` $\rightarrow$ `1.88` (and lifts focused Recall@20% from `81.8%` $\rightarrow$ `100.0%`). However, the 95% paired CI `[-2.25, 0.75]` spans `0`, so **the ranker statistically ties the `changed_region_cov` heuristic** rather than proving a significant improvement over it.
+
+### 1b. Independent Hold-Out Set (`mutated_rtl/`, `45` files run through the `49`-test `cocotb` suite, zero training/tuning)
+
+Of the `45` holdout Verilog mutants, **`26` were caught** by at least one test (`12` focused, `14` broad; `0` build/env errors) and **`19` were uncaught** (`0` failing tests).
+
+#### Caught Bugs (`n=26`)
+
+| Method | All (`n=26`) Runs [95% CI] | Focused (`n=12`) Runs | Focused Recall@20% | Broad (`n=14`) Runs |
+| :--- | :---: | :---: | :---: | :---: |
+| `default_order` | `15.50` `[9.11, 22.35]` | `31.92` | `0.0%` | `1.43` |
+| `recent_fail_first` | `9.85` `[5.15, 14.77]` | `20.17` | `29.3%` | `1.00` |
+| `random_expected` | `8.63` `[5.07, 12.34]` | `17.37` | `19.2%` | `1.15` |
+| `changed_region_cov` | **`3.35`** `[1.58, 5.62]` | `6.08` | `63.3%` | **`1.00`** |
+| `lgbm_ranker` *(after, 41 feat.)* | **`3.35`** `[1.38, 5.85]` | **`5.92`** | **`83.3%`** | `1.14` |
+
+- **Paired Comparison on Hold-Out (`lgbm_ranker` minus `changed_region_cov`):**
+  - **All (`n=26`):** mean diff = `0.00` runs `[95% CI: -1.38, 1.31]` (`2` wins, `21` ties, `3` losses)
+  - **Focused (`n=12`):** mean diff = `-0.17` runs `[95% CI: -3.00, 2.67]` (`2` wins, `8` ties, `2` losses)
+  - **Broad (`n=14`):** mean diff = `+0.14` runs `[95% CI: 0.00, 0.43]` (`0` wins, `13` ties, `1` loss)
+- **Honest verdict:** On unseen holdout bugs, `lgbm_ranker` **ties `changed_region_cov`** (`3.35` vs. `3.35` runs overall; paired CI `[-1.38, 1.31]`), while capturing more focused failing tests in the top 20% (`83.3%` vs. `63.3%`, overlapping CIs). Both strongly beat `recent_fail_first` (`9.85`), `random_expected` (`8.63`), and `default_order` (`15.50`).
+
+#### Uncaught Hold-Out Bugs (`19` of `45`, `0` failing tests in the `49`-test suite)
+- **Uncovered lines in baseline (`10`):** `h001` (`1282`, `alu_and_next_pc`, `BARREL_SHIFTER=0`), `h005` (`601`, `memory_interface`), `h022` (`1429`, `fsm_fetch_decode`), and formal/auxiliary assertion blocks `h006` (`2469`), `h007` (`2275`), `h013` (`2454`), `h014` (`2310`), `h018` (`2480`), `h019` (`2292`), `h029` (`2453`).
+- **Covered lines not falsified by the suite (`9`):** `h004` (`1965`, `fsm_lsu_misalign`), `h010` (`1517`, `fsm_fetch_decode`), `h021` (`871`, `instruction_decoder`), `h024` (`395`, `memory_interface`), `h027` (`1454`, `fsm_fetch_decode`), `h030` (`1261`, `alu_and_next_pc`), `h033` (`1299`, `alu_and_next_pc`), `h036` (`585`, `memory_interface`), `h037` (`872`, `instruction_decoder`).
 
 ### 2. Multi-Bug Failure-Log Clustering (`split='multi_eval'`, `25` commits)
 
@@ -96,6 +127,6 @@ Evaluated on **PicoRV32** (`49` `cocotb` tests × `2` seeds across `90` single-b
 
 ## Limitations
 1. **Small held-out failure sample (`n=16` failing test commits, `n=25` multi-bug commits):** Bootstrap 95% confidence intervals remain wide, preventing strong claims between close methods.
-2. **ML did not beat the coverage heuristic:** On clean single-file RTL with exact baseline line-to-test coverage, `changed_region_cov` (`2.50` runs) matched/slightly outperformed `lgbm_ranker` (`2.94` runs). ML ranking would likely add more value on multi-module SoCs with stale/noisy coverage, testbench bugs, and larger commit histories.
+2. **ML ties the coverage heuristic on this small chip:** After upgrading from `26` to `41` features, `lgbm_ranker` ties `changed_region_cov` on both the held-out test split (`1.88` vs. `2.50`, paired CI `[-2.25, 0.75]`) and the independent `mutated_rtl/` holdout set (`3.35` vs. `3.35`, paired CI `[-1.38, 1.31]`). ML ranking would likely add more separation on multi-module SoCs with stale/noisy coverage, testbench bugs, and larger commit histories.
 3. **Synthetic mutants & zero flakiness:** Mutants are deterministic single/pair line edits (`0` flaky pairs across seeds `42`/`101`) and omit optional PicoRV32 blocks (`ENABLE_IRQ=0`, `ENABLE_MUL=0`, `COMPRESSED_ISA=0`); real historical git fix commits were not inverted.
 4. **Templated simulation logs:** Our `cocotb` assertions emit only 6 distinct error templates, limiting text-only clustering separation compared to rich industrial logs.

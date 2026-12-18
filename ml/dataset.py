@@ -12,19 +12,18 @@ from typing import Any
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+ML_DIR = REPO_ROOT / "ml"
 RUNNER_DIR = REPO_ROOT / "runner"
 DEFAULT_DATA_DIR = REPO_ROOT / "data"
 
-if str(RUNNER_DIR) not in sys.path:
-    sys.path.insert(0, str(RUNNER_DIR))
+for _p in (str(ML_DIR), str(RUNNER_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import coverage as cov_mod  # noqa: E402
+import features as feat_mod  # noqa: E402
 
-ACTIVE_REGIONS: tuple[str, ...] = tuple(
-    name
-    for name, _, _ in cov_mod.PICORV32_REGIONS
-    if name not in {"ports_and_pcpi", "formal_and_aux"}
-)
+ACTIVE_REGIONS: tuple[str, ...] = feat_mod.ACTIVE_REGIONS
 
 
 def _op_group(op_type: str) -> str:
@@ -114,9 +113,7 @@ def build_datasets(
     baseline_rt: dict[str, float] = {
         rec["test_id"]: float(rec["runtime_s"]) for rec in baseline_run["results"]
     }
-    test_covered_lines: dict[str, set[int]] = {
-        tid: set(info.get("covered_lines", [])) for tid, info in baseline_cov.items()
-    }
+    cov_ctx = feat_mod.CoverageContext.from_disk(baseline_cov)
 
     single_entries = [e for e in manifest["mutants"] if e["kind"] == "single_bug"]
     multi_entries = [e for e in manifest["mutants"] if e["kind"] == "multi_bug"]
@@ -150,11 +147,11 @@ def build_datasets(
         changed_regions = set(entry["changed_regions"])
         op_groups = {_op_group(m["op_type"]) for m in entry["mutations"]}
         total_failed = sum(v["design_failed"] for v in agg.values())
+        commit_meta = cov_ctx.build_commit_metadata(changed_lines)
 
         for test_id, outcome in agg.items():
             cov_info = baseline_cov[test_id]
             reg_cov: dict[str, float] = cov_info["regions"]
-            cov_lines = test_covered_lines[test_id]
 
             # Past-only stats computed strictly BEFORE seeing this commit's outcome
             hist_list = past_fail_history.get(test_id, [])
@@ -179,8 +176,7 @@ def build_datasets(
             rt_list = past_runtimes.get(test_id, [0.01])
             hist_mean_runtime = sum(rt_list) / len(rt_list)
 
-            changed_cov_vals = [reg_cov.get(r, 0.0) for r in changed_regions]
-            line_hits = len(cov_lines & changed_lines)
+            dyn_feats = cov_ctx.test_feature_dict(test_id, changed_regions, commit_meta)
 
             row: dict[str, Any] = {
                 "commit_order": commit_order,
@@ -193,24 +189,14 @@ def build_datasets(
                 "commit_num_failed": total_failed,
                 "runtime_s": outcome["runtime_s"],
                 "diff_size": int(entry["diff_size"]),
-                "touches_changed_line": int(line_hits > 0),
-                "changed_lines_hit_count": line_hits,
-                "changed_region_cov_sum": sum(changed_cov_vals),
-                "changed_region_cov_max": max(changed_cov_vals) if changed_cov_vals else 0.0,
-                "changed_region_cov_mean": (
-                    sum(changed_cov_vals) / len(changed_cov_vals) if changed_cov_vals else 0.0
-                ),
-                "baseline_lines_covered": len(cov_lines),
                 "hist_fail_rate": hist_fail_rate,
                 "hist_recent5_fail_rate": hist_recent5_fail_rate,
                 "hist_runs_since_last_fail": runs_since_fail,
                 "hist_same_region_fail_rate": hist_same_region_fail_rate,
                 "hist_mean_runtime_s": hist_mean_runtime,
                 "changed_regions_str": ",".join(sorted(changed_regions)),
+                **dyn_feats,
             }
-            for reg in ACTIVE_REGIONS:
-                row[f"diff_reg_{reg}"] = int(reg in changed_regions)
-                row[f"cov_reg_{reg}"] = float(reg_cov.get(reg, 0.0))
             for grp in ("cond", "logic", "shift", "arith", "bit", "reset", "const"):
                 row[f"op_{grp}"] = int(grp in op_groups)
 

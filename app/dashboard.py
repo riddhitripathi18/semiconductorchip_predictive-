@@ -127,9 +127,17 @@ def render_commit_explorer_tab(data: dict[str, Any]) -> None:
     c3.metric("Coverage Heuristic", f"Run #{_first_fail_rank(commit_preds, 'base_cov_score')}")
     c4.metric("LightGBM Ranker", f"Run #{_first_fail_rank(commit_preds, 'lgbm_score')}")
 
-    st.subheader("Prioritized Regression Queue & Plain-English Reasons")
+    st.subheader("Prioritized Regression Queue & Plain-English Reasons (Top 10)")
+    commit_rows = test_df[test_df["change_id"] == selected_cid]
+    if "edited_line_uncovered" in commit_rows.columns and int(commit_rows["edited_line_uncovered"].max()) == 1:
+        st.warning("no test executes the edited line, so this ranking is generic")
+
     display = merged[["rank", "test_id", "failed", "runtime_s", "lgbm_score", "explanation"]].copy()
     display["status"] = display["failed"].map({1: "FAIL", 0: "PASS"})
+    display["explanation"] = display.apply(
+        lambda r: str(r["explanation"]) if int(r["rank"]) <= 10 and pd.notna(r["explanation"]) else "",
+        axis=1,
+    )
     st.dataframe(
         display[["rank", "test_id", "status", "runtime_s", "lgbm_score", "explanation"]],
         width="stretch",
@@ -137,7 +145,6 @@ def render_commit_explorer_tab(data: dict[str, Any]) -> None:
     )
 
     st.subheader("Suspected RTL Regions (Ochiai Localization)")
-    commit_rows = test_df[test_df["change_id"] == selected_cid]
     ranked_regions = explain_mod.localize_regions_for_commit(commit_rows, data["baseline_cov"])
     reg_df = pd.DataFrame(ranked_regions, columns=["rtl_region", "ochiai_score"]).set_index("rtl_region")
     st.bar_chart(reg_df, width="stretch")
